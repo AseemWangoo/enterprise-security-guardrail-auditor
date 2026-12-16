@@ -334,14 +334,34 @@ please start now
 - After: pytest 157 passed (150 existing + 7 architecture), branch coverage 96.1%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE with identical observations apart from timestamps and timings; OpenAPI schema byte-identical to `main`; samples unchanged (99/F, 98/F, 0/A, 0/A).
 - Commit: local on branch `refactor`, not pushed.
 
+### Entry 12 | Phase Refactor | Elapsed 4:01
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+The explainer is hard-wired into the service. ScanService.explain_finding does TemplateExplainProvider() itself. Inject an ExplainProvider through the composition root (main.py) so the service depends on the protocol, not the implementation.
+~~~
+
+- Purpose: Remove the hard-wired `TemplateExplainProvider` from `ScanService` by injecting an `ExplainProvider` from the composition root, without changing behaviour.
+- Baseline before changes: pytest 157 passed, branch coverage 96.05%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE; samples insecure.tf 99/F, insecure_cfn.yaml 98/F, secure.tf 0/A, secure_cfn.yaml 0/A.
+- Result:
+  - The `ExplainProvider` protocol already lives in the domain (`explain.py`), next to `TemplateExplainProvider`.
+  - `ScanService.__init__` takes a new required `explainer: ExplainProvider` argument and stores it. `explain_finding` calls `self._explainer.name` and `self._explainer.explain(finding)` instead of constructing `TemplateExplainProvider()`. `services/scans.py` now imports only the protocol.
+  - `main.py` (composition root) creates `TemplateExplainProvider()` once and passes it to every `ScanService`.
+  - Guard: `tests/test_architecture.py` now also forbids services from importing `guardrail_auditor.explain.TemplateExplainProvider`. Checked by temporarily adding that import: the services layer check fails.
+  - New `tests/test_explain_injection.py` (2 tests): a fake provider injected into `ScanService` is used for explanations, and the API default provider is still `template`.
+  - Existing tests: none changed.
+- After: pytest 159 passed (157 + 2 new), branch coverage 96.05%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE with identical observations apart from timings and timestamps; samples unchanged.
+- Commit: local on branch `refactor`, not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 11 (entry 1 is the exact required kickoff prompt)
-- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor
-- Tests: 157 passed; branch coverage 96.1% (gate 80%)
+- Total prompts so far: 12 (entry 1 is the exact required kickoff prompt)
+- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor and the Entry 12 explainer injection
+- Tests: 159 passed; branch coverage 96.1% (gate 80%)
 - Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 3:48
+Elapsed Time: 4:04

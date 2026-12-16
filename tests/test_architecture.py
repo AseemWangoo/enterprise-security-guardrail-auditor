@@ -35,7 +35,14 @@ LAYERS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     ),
     "services": (
         ("services",),
-        HTTP + DB + OUTER + ("guardrail_auditor.repositories",),
+        HTTP
+        + DB
+        + OUTER
+        + (
+            "guardrail_auditor.repositories",
+            # services depend on the ExplainProvider protocol, never on a concrete provider
+            "guardrail_auditor.explain.TemplateExplainProvider",
+        ),
     ),
     "repositories": (("repositories",), HTTP + OUTER),
     "db": (("db",), HTTP + OUTER + ("guardrail_auditor.repositories",)),

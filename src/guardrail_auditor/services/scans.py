@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from guardrail_auditor.config import DEFAULT_REQUIRED_TAGS
-from guardrail_auditor.explain import TemplateExplainProvider
+from guardrail_auditor.explain import ExplainProvider
 from guardrail_auditor.parsers import SUPPORTED_EXTENSIONS, ParseError, Resource, parse_file
 from guardrail_auditor.rules import evaluate
 from guardrail_auditor.scoring import score_findings
@@ -89,9 +89,15 @@ def sample_files(samples_dir: Path) -> list[Path]:
 
 
 class ScanService:
-    def __init__(self, repository: ScanRepository, required_tags: tuple[str, ...]) -> None:
+    def __init__(
+        self,
+        repository: ScanRepository,
+        required_tags: tuple[str, ...],
+        explainer: ExplainProvider,
+    ) -> None:
         self._repository = repository
         self._required_tags = required_tags
+        self._explainer = explainer
 
     def run_scan(self, name: str | None, files: Sequence[UploadedFile]) -> ScanDetailView:
         analysis = analyse_uploads(files, self._required_tags)
@@ -122,8 +128,7 @@ class ScanService:
         finding = self._repository.get_finding(finding_id)
         if finding is None or finding.scan_id != scan_id:
             return None
-        provider = TemplateExplainProvider()
-        return Explanation(finding.id, provider.name, provider.explain(finding))
+        return Explanation(finding.id, self._explainer.name, self._explainer.explain(finding))
 
     def seed_demo(self, samples_dir: Path) -> int:
         """Scan every sample file once when nothing is stored yet. Returns scans created."""

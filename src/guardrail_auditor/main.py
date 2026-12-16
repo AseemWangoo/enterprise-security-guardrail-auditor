@@ -1,7 +1,8 @@
 """FastAPI application factory and composition root.
 
 The only module that wires the layers together: it builds the SQLAlchemy-backed repository
-and hands the entry points a factory of ScanService objects.
+and hands the entry points a factory of ScanService objects. It also chooses the
+ExplainProvider implementation (the offline TemplateExplainProvider).
 
 Run with:  guardrail-auditor serve   (or: python -m guardrail_auditor)
 """
@@ -21,6 +22,7 @@ from guardrail_auditor.api import health, rules, scans
 from guardrail_auditor.auth import RateLimiter
 from guardrail_auditor.config import Settings
 from guardrail_auditor.dashboard import routes as dashboard
+from guardrail_auditor.explain import TemplateExplainProvider
 from guardrail_auditor.logging_config import configure_logging
 from guardrail_auditor.repositories import Database
 from guardrail_auditor.services import ScanService
@@ -39,11 +41,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging(settings.log_level)
     database = Database(settings.database_url)
     required_tags = settings.required_tags
+    explainer = TemplateExplainProvider()
 
     @contextmanager
     def scan_services() -> Iterator[ScanService]:
         with database.scan_repository() as repository:
-            yield ScanService(repository, required_tags)
+            yield ScanService(repository, required_tags, explainer)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
