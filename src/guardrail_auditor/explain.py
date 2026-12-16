@@ -26,13 +26,26 @@ def redact(text: str) -> str:
 
 
 class FindingLike(Protocol):
-    rule_id: str
-    title: str
-    severity: str
-    resource_type: str
-    resource_name: str
-    message: str
-    remediation: str
+    @property
+    def rule_id(self) -> str: ...
+
+    @property
+    def title(self) -> str: ...
+
+    @property
+    def severity(self) -> str: ...
+
+    @property
+    def resource_type(self) -> str: ...
+
+    @property
+    def resource_name(self) -> str: ...
+
+    @property
+    def message(self) -> str: ...
+
+    @property
+    def remediation(self) -> str: ...
 
 
 class ExplainProvider(Protocol):

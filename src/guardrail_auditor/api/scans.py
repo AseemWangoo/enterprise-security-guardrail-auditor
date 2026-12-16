@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
 
+from guardrail_auditor.api.deps import IdParam, ScanServiceDep
+from guardrail_auditor.api.forms import TooManyFilesError, read_form
 from guardrail_auditor.api.schemas import (
     ExplanationOut,
     ScanDetail,
@@ -21,16 +21,9 @@ from guardrail_auditor.api.schemas import (
 )
 from guardrail_auditor.auth import rate_limit, require_api_key
 from guardrail_auditor.config import Settings
-from guardrail_auditor.db.models import FindingRecord, ScanRecord
-from guardrail_auditor.db.session import get_session
-from guardrail_auditor.explain import TemplateExplainProvider
-from guardrail_auditor.services import ScanInputError, UploadedFile, run_scan
-from guardrail_auditor.uploads import MAX_DB_ID, TooManyFilesError, read_form
-
-IdParam = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
+from guardrail_auditor.services import ScanInputError, UploadedFile
 
 router = APIRouter(prefix="/api/v1", tags=["scans"], dependencies=[Depends(require_api_key)])
-SessionDep = Annotated[Session, Depends(get_session)]
 
 _REQUEST_BODY_DOC: dict[str, Any] = {
     "requestBody": {
@@ -112,7 +105,7 @@ async def _read_upload(
     openapi_extra=_REQUEST_BODY_DOC,
     summary="Scan Terraform / CloudFormation files",
 )
-async def create_scan(request: Request, session: SessionDep) -> ScanDetail:
+async def create_scan(request: Request, service: ScanServiceDep) -> ScanDetail:
     """Upload one or more .tf / .yaml / .yml / .json / .template files and get a Risk Score."""
     settings: Settings = request.app.state.settings
     name, files = await _read_upload(request, settings)
@@ -123,7 +116,7 @@ async def create_scan(request: Request, session: SessionDep) -> ScanDetail:
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"At most {settings.max_files} files per scan"
         )
     try:
-        record = run_scan(session, name, files, settings.required_tags)
+        record = service.run_scan(name, files)
     except ScanInputError as exc:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -134,24 +127,19 @@ async def create_scan(request: Request, session: SessionDep) -> ScanDetail:
 
 @router.get("/scans", response_model=list[ScanSummary], summary="List scans (newest first)")
 def list_scans(
-    session: SessionDep,
+    service: ScanServiceDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[ScanSummary]:
-    stmt = select(ScanRecord).order_by(ScanRecord.id.desc()).limit(limit).offset(offset)
-    return [to_summary(r) for r in session.scalars(stmt)]
-
-
-def _get_scan(session: Session, scan_id: int) -> ScanRecord:
-    record = session.get(ScanRecord, scan_id)
-    if record is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Scan {scan_id} not found")
-    return record
+    return [to_summary(r) for r in service.list_scans(limit, offset)]
 
 
 @router.get("/scans/{scan_id}", response_model=ScanDetail, summary="Scan detail with findings")
-def get_scan(scan_id: IdParam, session: SessionDep) -> ScanDetail:
-    return to_detail(_get_scan(session, scan_id))
+def get_scan(scan_id: IdParam, service: ScanServiceDep) -> ScanDetail:
+    record = service.get_scan(scan_id)
+    if record is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Scan {scan_id} not found")
+    return to_detail(record)
 
 
 @router.get(
@@ -159,11 +147,14 @@ def get_scan(scan_id: IdParam, session: SessionDep) -> ScanDetail:
     response_model=ExplanationOut,
     summary="Plain-English explanation of one finding (offline template provider)",
 )
-def explain_finding(scan_id: IdParam, finding_id: IdParam, session: SessionDep) -> ExplanationOut:
-    finding = session.get(FindingRecord, finding_id)
-    if finding is None or finding.scan_id != scan_id:
+def explain_finding(
+    scan_id: IdParam, finding_id: IdParam, service: ScanServiceDep
+) -> ExplanationOut:
+    explanation = service.explain_finding(scan_id, finding_id)
+    if explanation is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Finding {finding_id} not found")
-    provider = TemplateExplainProvider()
     return ExplanationOut(
-        finding_id=finding.id, provider=provider.name, explanation=provider.explain(finding)
+        finding_id=explanation.finding_id,
+        provider=explanation.provider,
+        explanation=explanation.explanation,
     )

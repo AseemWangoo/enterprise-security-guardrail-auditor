@@ -153,22 +153,35 @@ Upload / path (.tf, .yaml, .yml, .json, .template)
 
 ~~~text
 src/guardrail_auditor/
-  main.py            FastAPI app factory, request logging middleware, demo seeding
-  config.py          Settings from GA_* environment variables
-  auth.py            API-key check (constant-time compare) and sliding-window rate limiter
-  logging_config.py  JSON log formatter
-  services.py        run_scan(): parse -> evaluate -> score -> persist
-  scoring.py         Risk Score and grade
-  explain.py         Explain provider protocol, offline template provider, redaction
+  # Entry points (HTTP and CLI): call services only
+  main.py            FastAPI app factory and composition root (wires repositories into services)
+  api/               scans.py, rules.py, health.py, schemas.py, deps.py (ScanService dependency),
+                     forms.py (multipart limits)
+  dashboard/         routes.py, templates/dashboard.html
   cli.py             guardrail-auditor command
+  auth.py            API-key check (constant-time compare) and sliding-window rate limiter
+  # Services: use cases, no HTTP and no SQLAlchemy
+  services/          scans.py (ScanService, analyse_uploads/analyse_paths), ports.py
+                     (ScanRepository protocol), models.py (plain dataclass views)
+  # Repositories: the only layer that talks to the database
+  repositories/      scans.py (SqlScanRepository, Database)
+  db/                models.py (ORM), session.py (engine and session factory)
+  # Domain: pure, no HTTP and no database
   parsers/           terraform.py, cloudformation.py, models.py
   rules/             registry.py, helpers.py, policies.py, s3.py, network.py, data.py, iam.py, general.py
-  db/                models.py, session.py
-  api/               scans.py, rules.py, health.py, schemas.py
-  dashboard/         routes.py, templates/dashboard.html
+  scoring.py         Risk Score and grade
+  explain.py         Explain provider protocol, offline template provider, redaction
+  # Shared
+  config.py          Settings from GA_* environment variables
+  logging_config.py  JSON log formatter
 samples/             insecure.tf, secure.tf, insecure_cfn.yaml, secure_cfn.yaml
 tests/               parsers, rules, scoring, API, dashboard, CLI, config/auth/logging
 ~~~
+
+Dependencies point inward: entry points -> services -> repository port, implemented by
+repositories -> db. The domain imports none of them. `tests/test_architecture.py` fails the build if
+the domain imports FastAPI, Starlette, SQLAlchemy or the db package, or if services import HTTP
+or database code.
 
 Adding a rule is one decorated function: `@register(id=..., severity=..., resource_types=...)`
 returning a list of messages. Tests require each rule to have a failing and a passing fixture.

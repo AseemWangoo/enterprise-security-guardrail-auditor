@@ -1,4 +1,4 @@
-"""Shared multipart form reading with the app's own file-count limit."""
+"""Shared multipart form reading with the app's own file-count limit (API and dashboard)."""
 
 from __future__ import annotations
 
@@ -6,9 +6,6 @@ from fastapi import Request
 from starlette.datastructures import FormData
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.formparsers import MultiPartException
-
-# Largest id SQLite can store; bigger path ids would overflow the driver (a 500) before lookup.
-MAX_DB_ID = 2**63 - 1
 
 
 class TooManyFilesError(Exception):

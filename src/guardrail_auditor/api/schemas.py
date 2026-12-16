@@ -6,8 +6,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from guardrail_auditor.db.models import ScanRecord
 from guardrail_auditor.rules import Rule
+from guardrail_auditor.services import ScanDetailView, ScanSummaryView
 
 
 class FindingOut(BaseModel):
@@ -77,7 +77,7 @@ class ExplanationOut(BaseModel):
     explanation: str
 
 
-def to_summary(record: ScanRecord) -> ScanSummary:
+def to_summary(record: ScanSummaryView) -> ScanSummary:
     return ScanSummary(
         id=record.id,
         name=record.name,
@@ -90,7 +90,7 @@ def to_summary(record: ScanRecord) -> ScanSummary:
     )
 
 
-def to_detail(record: ScanRecord) -> ScanDetail:
+def to_detail(record: ScanDetailView) -> ScanDetail:
     return ScanDetail(
         **to_summary(record).model_dump(),
         risk_points=record.risk_points,

@@ -16,10 +16,10 @@ from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 
-from guardrail_auditor.parsers import SUPPORTED_EXTENSIONS, ParseError, Resource, parse_file
-from guardrail_auditor.rules import Severity, evaluate
+from guardrail_auditor.parsers import SUPPORTED_EXTENSIONS
+from guardrail_auditor.rules import Severity
 from guardrail_auditor.rules.registry import SEVERITY_ORDER
-from guardrail_auditor.scoring import score_findings
+from guardrail_auditor.services import analyse_paths
 
 
 def _collect(paths: Sequence[Path]) -> list[Path]:
@@ -86,20 +86,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "serve":
         return serve(args.host, args.port, args.reload)
 
-    resources: list[Resource] = []
-    errors: list[str] = []
     files = _collect(args.paths)
-    for path in files:
-        try:
-            _, parsed = parse_file(path.name, path.read_text(encoding="utf-8"))
-            for r in parsed:
-                r.source_file = str(path)
-            resources.extend(parsed)
-        except (ParseError, OSError) as exc:
-            errors.append(str(exc))
-
-    findings = evaluate(resources)
-    risk = score_findings(findings)
+    analysis = analyse_paths(files)
+    resources, findings, risk, errors = (
+        analysis.resources,
+        analysis.findings,
+        analysis.risk,
+        analysis.errors,
+    )
     if args.json:
         report = {
             "risk_score": risk.score,

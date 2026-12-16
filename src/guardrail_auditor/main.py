@@ -1,4 +1,7 @@
-"""FastAPI application factory.
+"""FastAPI application factory and composition root.
+
+The only module that wires the layers together: it builds the SQLAlchemy-backed repository
+and hands the entry points a factory of ScanService objects.
 
 Run with:  guardrail-auditor serve   (or: python -m guardrail_auditor)
 """
@@ -8,8 +11,8 @@ from __future__ import annotations
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 
 from fastapi import FastAPI, Request, Response
 
@@ -18,9 +21,9 @@ from guardrail_auditor.api import health, rules, scans
 from guardrail_auditor.auth import RateLimiter
 from guardrail_auditor.config import Settings
 from guardrail_auditor.dashboard import routes as dashboard
-from guardrail_auditor.db.session import create_db_engine, make_session_factory
 from guardrail_auditor.logging_config import configure_logging
-from guardrail_auditor.services import seed_demo
+from guardrail_auditor.repositories import Database
+from guardrail_auditor.services import ScanService
 
 logger = logging.getLogger("guardrail_auditor.app")
 
@@ -34,19 +37,25 @@ DESCRIPTION = (
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     configure_logging(settings.log_level)
-    engine = create_db_engine(settings.database_url)
-    session_factory = make_session_factory(engine)
+    database = Database(settings.database_url)
+    required_tags = settings.required_tags
+
+    @contextmanager
+    def scan_services() -> Iterator[ScanService]:
+        with database.scan_repository() as repository:
+            yield ScanService(repository, required_tags)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if not settings.api_key:
             logger.warning("GA_API_KEY is not set: API authentication is DISABLED (dev mode)")
         if settings.seed_demo:
-            created = seed_demo(session_factory, settings.samples_dir, settings.required_tags)
+            with scan_services() as service:
+                created = service.seed_demo(settings.samples_dir)
             if created:
                 logger.info("seeded demo scans", extra={"count": created})
         yield
-        engine.dispose()
+        database.dispose()
 
     app = FastAPI(
         title="Enterprise Security Guardrail Auditor",
@@ -55,7 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
-    app.state.session_factory = session_factory
+    app.state.scan_services = scan_services
     app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
 
     @app.middleware("http")

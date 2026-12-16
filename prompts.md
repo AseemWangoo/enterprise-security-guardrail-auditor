@@ -274,13 +274,74 @@ perfect! lets fix the low ones as well
 - Remaining: the 6 NOTE items stay documented limitations (C04 plain `!Ref` values unknown, T01 variables not evaluated, T03 modules not expanded, B14 base64/heredoc secrets, A05 dashboard read-only without key, S03 many LOW findings reach grade C).
 - Commit: local only on main, not pushed.
 
+## Follow-up: create branch
+
+### Entry 8 | Phase Refactor | Elapsed 3:37
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+now create a new branch from main
+~~~
+
+- Purpose: Create a new branch from main. No branch name was given, so the branch was not created yet and the name was asked for.
+
+### Entry 9 | Phase Refactor | Elapsed 3:37
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+refactor
+~~~
+
+- Purpose: Name the new branch `refactor`.
+- Result: Created local branch `refactor` from `main` at `8287851` and switched to it. Working tree was clean. Not pushed.
+
+## Follow-up: layered architecture
+
+### Entry 10 | Phase Refactor | Elapsed 3:39
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+i would like to create a  layered architecture for my code with a pure domain core. Dependencies point inward: the API calls services, services call repositories, and the domain (parsers, rules, scoring) knows nothing about HTTP or the database.
+
+the tests we have will act as the guard, if we broke anything after refactor. Is the understanding clear?
+~~~
+
+- Purpose: Confirm the intended layered architecture before refactoring on branch `refactor`. No refactor was started.
+- Understanding: API (and dashboard/CLI) call services; services call repositories; repositories own the database. Domain (parsers, rules, scoring) depends on neither HTTP nor the database. Existing tests are the regression guard.
+
+### Entry 11 | Phase Refactor | Elapsed 3:41
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+please start now
+~~~
+
+- Purpose: Carry out the layered-architecture refactor described in Entry 10 on branch `refactor`, with the existing tests as the guard.
+- Baseline before changes: pytest 150 passed, branch coverage 95.8%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE; samples insecure.tf 99/F, insecure_cfn.yaml 98/F, secure.tf 0/A, secure_cfn.yaml 0/A.
+- Result:
+  - Domain (unchanged paths): `parsers/`, `rules/`, `scoring.py`, `explain.py`. Already free of HTTP and database imports; the only change is that `explain.FindingLike` declares read-only properties so plain frozen dataclasses satisfy it.
+  - Services: `services.py` became the `services/` package: `scans.py` (`ScanService` use cases: run, get, latest, list, explain, seed demo, storage check; `analyse_uploads` / `analyse_paths` for the domain pipeline), `ports.py` (`ScanRepository` protocol, `MAX_ID`), `models.py` (plain dataclass views and inputs). No FastAPI, Starlette or SQLAlchemy imports.
+  - Repositories: new `repositories/scans.py` (`SqlScanRepository` implements the port and converts ORM records to views; `Database` owns the engine and one session per unit of work). With `db/` (ORM models, engine/session factory) this is the only code that touches SQLAlchemy. The FastAPI `get_session` dependency was removed from `db/session.py`.
+  - Entry points: `api/` and `dashboard/` get a `ScanService` through `api/deps.py` and no longer import SQLAlchemy or ORM models; `uploads.py` moved to `api/forms.py` (HTTP concern). The CLI calls `analyse_paths` instead of running parsers, rules and scoring itself.
+  - Dependency inversion: services depend on the `ScanRepository` protocol they own; repositories implement it. `main.py` is the composition root that builds `Database` and hands the app a factory of `ScanService` objects.
+  - Guard: new `tests/test_architecture.py` (7 tests, AST-based) fails if the domain imports FastAPI, Starlette, SQLAlchemy, pydantic, the db package or outer layers; if services import HTTP, SQLAlchemy, db or repositories; or if anything outside `repositories/` and `db/` imports SQLAlchemy.
+  - Existing tests: none changed.
+  - README layout section updated with the layers.
+- After: pytest 157 passed (150 existing + 7 architecture), branch coverage 96.1%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE with identical observations apart from timestamps and timings; OpenAPI schema byte-identical to `main`; samples unchanged (99/F, 98/F, 0/A, 0/A).
+- Commit: local on branch `refactor`, not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 7 (entry 1 is the exact required kickoff prompt)
-- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE
-- Tests: 150 passed; branch coverage 95.8% (gate 80%)
+- Total prompts so far: 11 (entry 1 is the exact required kickoff prompt)
+- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor
+- Tests: 157 passed; branch coverage 96.1% (gate 80%)
+- Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 3:33
+Elapsed Time: 3:48
