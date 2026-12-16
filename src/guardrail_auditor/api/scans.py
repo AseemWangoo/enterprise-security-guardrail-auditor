@@ -93,6 +93,19 @@ async def _read_upload(
     )
 
 
+async def read_scan_upload(request: Request) -> tuple[str | None, list[UploadedFile]]:
+    """Async dependency: read the request body on the event loop for the synchronous route.
+
+    Route dependencies run in order, so the rate limit (listed first) is still checked before
+    the body is read.
+    """
+    settings: Settings = request.app.state.settings
+    return await _read_upload(request, settings)
+
+
+UploadDep = Annotated[tuple[str | None, list[UploadedFile]], Depends(read_scan_upload)]
+
+
 @router.post(
     "/scans",
     status_code=status.HTTP_201_CREATED,
@@ -101,10 +114,12 @@ async def _read_upload(
     openapi_extra=_REQUEST_BODY_DOC,
     summary="Scan Terraform / CloudFormation files",
 )
-async def create_scan(request: Request, service: ScanServiceDep) -> ScanDetail:
+def create_scan(request: Request, upload: UploadDep, service: ScanServiceDep) -> ScanDetail:
     """Upload one or more .tf / .yaml / .yml / .json / .template files and get a Risk Score."""
+    # A plain def, so FastAPI runs the blocking scan (parsing, rules, SQLite) in its thread pool
+    # instead of on the event loop.
     settings: Settings = request.app.state.settings
-    name, files = await _read_upload(request, settings)
+    name, files = upload
     if not files:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "No files were provided")
     if len(files) > settings.max_files:

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
@@ -78,38 +79,51 @@ def dashboard_scan(scan_id: IdParam, request: Request, service: ScanServiceDep) 
     return templates.TemplateResponse(request, "dashboard.html", _context(request, service, record))
 
 
-@router.post("/dashboard/upload", response_model=None)
-async def dashboard_upload(request: Request, service: ScanServiceDep) -> Response:
+@dataclass
+class DashboardUpload:
+    """What the async upload reader hands to the synchronous route."""
+
+    uploads: list[UploadedFile] = field(default_factory=list)
+    error: str | None = None
+    status_code: int = status.HTTP_400_BAD_REQUEST
+    headers: dict[str, str] | None = None
+
+
+async def read_dashboard_upload(request: Request) -> DashboardUpload:
+    """Async dependency: rate limit, read the form and collect files on the event loop."""
     settings: Settings = request.app.state.settings
     limited = rate_limit_exceeded(request)
     if limited is not None:
-        ctx = _context(request, service, None, error="Rate limit exceeded, try again later")
-        return templates.TemplateResponse(
-            request,
-            "dashboard.html",
-            ctx,
+        return DashboardUpload(
+            error="Rate limit exceeded, try again later",
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             headers={"Retry-After": str(int(limited.window))},
         )
     try:
         form = await read_form(request, settings.max_files)
     except TooManyFilesError as exc:
-        ctx = _context(request, service, None, error=str(exc))
-        return templates.TemplateResponse(request, "dashboard.html", ctx, status_code=400)
+        return DashboardUpload(error=str(exc))
     provided = form.get("api_key")
-    error: str | None = None
-    uploads: list[UploadedFile] = []
     if not key_is_valid(settings.api_key, provided if isinstance(provided, str) else None):
-        error = "Invalid or missing API key"
-    else:
-        collected = await collect_uploads(
-            form, settings, skip_unnamed=True, replace_invalid_utf8=True
-        )
-        uploads = collected.files
-        if collected.too_large is not None:
-            error = f"{collected.too_large} is too large"
-        if not error and not uploads:
-            error = "Choose at least one file to scan"
+        return DashboardUpload(error="Invalid or missing API key")
+    collected = await collect_uploads(form, settings, skip_unnamed=True, replace_invalid_utf8=True)
+    if collected.too_large is not None:
+        return DashboardUpload(error=f"{collected.too_large} is too large")
+    if not collected.files:
+        return DashboardUpload(error="Choose at least one file to scan")
+    return DashboardUpload(uploads=collected.files)
+
+
+DashboardUploadDep = Annotated[DashboardUpload, Depends(read_dashboard_upload)]
+
+
+@router.post("/dashboard/upload", response_model=None)
+def dashboard_upload(
+    request: Request, service: ScanServiceDep, upload: DashboardUploadDep
+) -> Response:
+    """Plain def, so the blocking scan runs in FastAPI's thread pool, not on the event loop."""
+    uploads = upload.uploads
+    error = upload.error
     if not error:
         try:
             record = service.run_scan(None, uploads)
@@ -120,4 +134,6 @@ async def dashboard_upload(request: Request, service: ScanServiceDep) -> Respons
                 f"/dashboard/scans/{record.id}", status_code=status.HTTP_303_SEE_OTHER
             )
     ctx = _context(request, service, None, error=error)
-    return templates.TemplateResponse(request, "dashboard.html", ctx, status_code=400)
+    return templates.TemplateResponse(
+        request, "dashboard.html", ctx, status_code=upload.status_code, headers=upload.headers
+    )

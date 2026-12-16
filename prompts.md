@@ -377,14 +377,32 @@ The explainer is hard-wired into the service. ScanService.explain_finding does T
 - After: pytest 169 passed (159 + 8 new + 2 new architecture cases), branch coverage 96.3%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE with identical observations apart from timings and timestamps; samples unchanged.
 - Commit: local on branch `refactor`, not pushed.
 
+### Entry 14 | Phase Refactor | Elapsed 4:14
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+create_scan is still async def and calls the synchronous service.run_scan
+~~~
+
+- Purpose: Stop the upload routes from running blocking work (parsing, rules, SQLite) on the event loop.
+- Baseline before changes: pytest 169 passed, branch coverage 96.30%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE; samples insecure.tf 99/F, insecure_cfn.yaml 98/F, secure.tf 0/A, secure_cfn.yaml 0/A.
+- Result:
+  - `POST /api/v1/scans` (`create_scan`): now a plain `def`. It had to await reading the JSON body or multipart form, so that moved into a new async dependency `read_scan_upload`, which runs on the event loop and passes `(name, files)` to the route. The route dependencies run in order with `rate_limit` first, so the limit is still checked before the body is read. The blocking `service.run_scan` now runs in FastAPI's thread pool.
+  - `POST /dashboard/upload` (`dashboard_upload`): had the same pattern (async, awaiting the form, then calling `service.run_scan`), so it was changed the same way. A new async dependency `read_dashboard_upload` does the rate-limit check, form reading, key check and file collection, and returns a `DashboardUpload` (files, or an error with its status code and headers). The route is a plain `def` that runs the scan and renders the same responses: 303 redirect, 400 error page, 429 page with `Retry-After`.
+  - Other routes were already plain `def`. The remaining async functions are the readers in `web/uploads.py`, the lifespan and the logging middleware, which do no blocking scan work.
+  - Tests: new `tests/test_sync_routes.py` (3 tests) checks both upload routes are not coroutine functions, that 401 and 429 still come before body errors on the API, and that the dashboard rate limit still comes before form errors. Existing tests: none changed.
+- After: pytest 172 passed (169 + 3 new), branch coverage 96.3%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE with identical observations apart from timings and timestamps; OpenAPI schema identical to before; samples unchanged.
+- Commit: local on branch `refactor`, not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 13 (entry 1 is the exact required kickoff prompt)
-- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection and the Entry 13 shared web layer
-- Tests: 169 passed; branch coverage 96.3% (gate 80%)
+- Total prompts so far: 14 (entry 1 is the exact required kickoff prompt)
+- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes
+- Tests: 172 passed; branch coverage 96.3% (gate 80%)
 - Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 4:12
+Elapsed Time: 4:19
