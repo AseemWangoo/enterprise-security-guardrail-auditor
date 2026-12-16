@@ -1,8 +1,10 @@
-"""Command line scanner for local use and CI pipelines.
+"""Command line interface: run the API and dashboard, or scan files.
 
+    guardrail-auditor serve                  # start API + dashboard on http://127.0.0.1:8000
     guardrail-auditor scan samples/ --fail-on HIGH
 
-Exit codes: 0 = passed, 1 = findings at or above --fail-on, 2 = no file could be parsed.
+With no arguments, 'serve' is assumed. Scan exit codes: 0 = passed, 1 = findings at or above
+--fail-on, 2 = no file could be parsed.
 """
 
 from __future__ import annotations
@@ -32,13 +34,45 @@ def _collect(paths: Sequence[Path]) -> list[Path]:
     return files
 
 
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 8000
+
+
+def serve(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, reload: bool = False) -> int:
+    """Start the API and dashboard with uvicorn."""
+    import uvicorn
+
+    print(
+        f"Guardrail Auditor starting: dashboard http://{host}:{port}/dashboard  "
+        f"API docs http://{host}:{port}/docs",
+        flush=True,
+    )
+    uvicorn.run(
+        "guardrail_auditor.main:create_app",
+        factory=True,
+        host=host,
+        port=port,
+        reload=reload,
+    )
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if not args_list:
+        args_list = ["serve"]
     parser = argparse.ArgumentParser(
         prog="guardrail-auditor",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest="command", required=True)
+    serve_parser = sub.add_parser("serve", help="Start the API and dashboard (default)")
+    serve_parser.add_argument(
+        "--host", default=DEFAULT_HOST, help="Bind address (default 127.0.0.1)"
+    )
+    serve_parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="Port (default 8000)")
+    serve_parser.add_argument("--reload", action="store_true", help="Reload on code changes")
     scan = sub.add_parser("scan", help="Scan files or directories")
     scan.add_argument("paths", nargs="+", type=Path)
     scan.add_argument(
@@ -48,7 +82,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Lowest severity that fails the run (default HIGH)",
     )
     scan.add_argument("--json", action="store_true", help="Print a JSON report")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(args_list)
+    if args.command == "serve":
+        return serve(args.host, args.port, args.reload)
 
     resources: list[Resource] = []
     errors: list[str] = []

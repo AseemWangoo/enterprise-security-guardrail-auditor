@@ -1,6 +1,6 @@
 """FastAPI application factory.
 
-Run with:  uvicorn guardrail_auditor.main:create_app --factory --reload
+Run with:  guardrail-auditor serve   (or: python -m guardrail_auditor)
 """
 
 from __future__ import annotations

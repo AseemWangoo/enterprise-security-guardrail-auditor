@@ -93,6 +93,39 @@ keep the files in the documents/assignments
 
 ---
 
+## Follow-up: simpler start command
+
+### Entry 3 | Phase Follow-up | Elapsed 1:34
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+can we improve the way the project starts? .venv/bin/uvicorn guardrail_auditor.main:create_app --factory --reload
+
+is not good, keep it simple
+~~~
+
+- Purpose: Replace the long uvicorn factory command with a short, easy-to-remember start command.
+- Result / iteration notes:
+  - Added a `serve` subcommand to the CLI: `.venv/bin/guardrail-auditor serve` starts the API and
+    dashboard on http://127.0.0.1:8000 and prints the dashboard and API docs URLs. Options:
+    `--host`, `--port`, `--reload`.
+  - With no arguments, `serve` is assumed, and `src/guardrail_auditor/__main__.py` was added, so
+    `.venv/bin/python -m guardrail_auditor` also starts the app.
+  - `make run` now runs `.venv/bin/guardrail-auditor serve --reload`.
+  - README Quick start now shows `.venv/bin/guardrail-auditor serve` plus the shortcuts. The
+    Dockerfile CMD and the `main.py` docstring now use the simple entry too. `docs/deck.md` had no
+    start command, so it was unchanged.
+  - Tests: 4 new tests for `serve` (defaults, no arguments, options, `__main__` present) with
+    `uvicorn.run` mocked, so no port is bound. Iteration: one new test file failed to import
+    because `import uvicorn` was inserted above `from __future__`; moved it. ruff flagged import
+    order and an S104 "bind all interfaces" warning on the literal `0.0.0.0` in a test; fixed the
+    import order and used `127.0.0.2` in that test.
+  - Final checks: 97 passed, branch coverage 95.5%, ruff clean, ruff format clean, mypy strict clean.
+  - Live check: `.venv/bin/guardrail-auditor serve --port 8777` → `/health` 200, `/dashboard` 200.
+    `.venv/bin/python -m guardrail_auditor` → `/health` 200, `/dashboard` 200, `/docs` 200. Both
+    servers were stopped afterwards.
+
 ## Bug-fix log
 
 | # | Elapsed | Bug | Fix |
@@ -104,10 +137,10 @@ keep the files in the documents/assignments
 
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 2 (entry 1 is the exact required kickoff prompt)
-- Tests: 93 passed; branch coverage ~96% (gate 80%)
+- Total prompts so far: 3 (entry 1 is the exact required kickoff prompt)
+- Tests: 97 passed; branch coverage 95.5% (gate 80%)
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 0:18
+Elapsed Time: 1:37

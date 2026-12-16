@@ -66,7 +66,15 @@ Requirements: Python 3.11+.
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 export GA_API_KEY=change-me        # optional; without it the API runs in open dev mode
-.venv/bin/uvicorn guardrail_auditor.main:create_app --factory --reload
+.venv/bin/guardrail-auditor serve
+~~~
+
+That one command starts the API and the dashboard. Equivalent shortcuts:
+
+~~~bash
+make run                                  # same as above, with --reload
+.venv/bin/python -m guardrail_auditor      # no arguments means 'serve'
+.venv/bin/guardrail-auditor serve --port 8080 --reload
 ~~~
 
 Then open:

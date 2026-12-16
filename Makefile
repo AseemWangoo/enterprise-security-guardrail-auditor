@@ -4,7 +4,7 @@ install:
 	python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 
 run:
-	.venv/bin/uvicorn guardrail_auditor.main:create_app --factory --reload
+	.venv/bin/guardrail-auditor serve --reload
 
 test:
 	.venv/bin/pytest --cov

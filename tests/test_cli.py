@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
+import uvicorn
 
 from guardrail_auditor.cli import main
 from tests.conftest import SAMPLES
@@ -34,3 +36,36 @@ def test_unparseable_only_returns_2(tmp_path: Path) -> None:
     bad = tmp_path / "bad.tf"
     bad.write_text("resource {", encoding="utf-8")
     assert main(["scan", str(bad)]) == 2
+
+
+def test_serve_defaults_call_uvicorn(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **kw: calls.append((a, kw)))
+    assert main(["serve"]) == 0
+    assert calls == [
+        (
+            ("guardrail_auditor.main:create_app",),
+            {"factory": True, "host": "127.0.0.1", "port": 8000, "reload": False},
+        )
+    ]
+
+
+def test_no_arguments_means_serve(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[dict[str, object]] = []
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **kw: calls.append(kw))
+    monkeypatch.setattr(sys, "argv", ["guardrail-auditor"])
+    assert main() == 0
+    assert calls and calls[0]["port"] == 8000
+
+
+def test_serve_options(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[dict[str, object]] = []
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **kw: calls.append(kw))
+    assert main(["serve", "--host", "127.0.0.2", "--port", "9000", "--reload"]) == 0
+    assert calls == [{"factory": True, "host": "127.0.0.2", "port": 9000, "reload": True}]
+
+
+def test_python_m_guardrail_auditor_module_is_importable() -> None:
+    import importlib.util
+
+    assert importlib.util.find_spec("guardrail_auditor.__main__") is not None
