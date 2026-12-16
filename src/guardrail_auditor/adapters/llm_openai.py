@@ -12,16 +12,18 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any
 
-from guardrail_auditor.parsers import Resource
-from guardrail_auditor.parsers.llm_output import resources_from_llm_json
+from guardrail_auditor.parsers.llm_output import LLMResource, resources_from_llm_json
 
 SYSTEM_PROMPT = (
     "You extract cloud infrastructure resources from infrastructure-as-code. Answer with JSON "
     'only, shaped as {"resources": [{"type": str, "name": str, "format": "terraform" or '
-    '"cloudformation", "properties": object}]}. Use Terraform resource types (for example '
-    "aws_s3_bucket) with Terraform attribute names, or CloudFormation types (for example "
-    "AWS::S3::Bucket) with CloudFormation property names. Do not invent resources or values. "
-    'If there are no resources, answer {"resources": []}.'
+    '"cloudformation", "properties": object, "snippet": str}]}. Use Terraform resource types '
+    "(for example aws_s3_bucket) with Terraform attribute names, or CloudFormation types (for "
+    "example AWS::S3::Bucket) with CloudFormation property names. Do not invent resources or "
+    "values. For every resource, snippet must be text copied exactly, character for character, "
+    "from the file below that declares that resource (for example its resource or Type line); "
+    "never paraphrase, reformat or invent a snippet. Resources whose snippet is not found in "
+    'the file are discarded. If there are no resources, answer {"resources": []}.'
 )
 
 Opener = Callable[..., Any]
@@ -54,7 +56,7 @@ class OpenAICompatibleParser:
     def __repr__(self) -> str:  # never show the key
         return f"OpenAICompatibleParser(model={self._model!r}, url={self._url!r})"
 
-    def parse(self, filename: str, content: str) -> list[Resource]:
+    def parse(self, filename: str, content: str) -> list[LLMResource]:
         body = {
             "model": self._model,
             "temperature": 0,

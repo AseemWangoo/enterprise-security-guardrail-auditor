@@ -26,6 +26,7 @@ from guardrail_auditor.services.models import (
     ScanInputError,
     ScanSummaryView,
     UploadedFile,
+    count_unverified,
 )
 from guardrail_auditor.services.ports import ScanRepository
 from guardrail_auditor.services.router import ScanRouter
@@ -70,12 +71,15 @@ def analyse_uploads(
                 "error": routed.error,
                 "route": routed.route,
                 "route_reason": routed.reason,
+                "verified": routed.verified,
+                "dropped_resources": routed.dropped_resources,
             }
         )
     if files and len(errors) == len(files):
         raise ScanInputError(errors)
     findings = evaluate(resources, required_tags)
-    return Analysis(resources, findings, score_findings(findings), summaries, errors)
+    unverified = count_unverified(summaries)
+    return Analysis(resources, findings, score_findings(findings), summaries, errors, unverified)
 
 
 def analyse_paths(

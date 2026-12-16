@@ -34,6 +34,17 @@ class FileSummary(BaseModel):
     # Which parser handled the file and why (older stored scans default to deterministic).
     route: str = "deterministic"
     route_reason: str | None = None
+    # False when the LLM extracted this file's resources (older stored scans default to verified).
+    verified: bool = True
+    # LLM resources dropped because their snippet was missing or not found in the input.
+    dropped_resources: int = 0
+
+
+def file_summary(data: dict[str, object]) -> FileSummary:
+    summary = FileSummary.model_validate(data)
+    if "verified" not in data and summary.route == "llm":
+        summary = summary.model_copy(update={"verified": False})
+    return summary
 
 
 class ScanSummary(BaseModel):
@@ -52,6 +63,16 @@ class ScanDetail(ScanSummary):
     files: list[FileSummary]
     errors: list[str]
     findings: list[FindingOut]
+    unverified_files: int = Field(
+        default=0, description="Files whose resources came from the LLM (unverified)"
+    )
+    provisional: bool = Field(
+        default=False,
+        description=(
+            "True when any file was routed to the LLM: the score and grade only reflect the "
+            "resources the LLM reported and must not be read as a verified pass"
+        ),
+    )
 
 
 class RuleOut(BaseModel):
@@ -97,7 +118,9 @@ def to_detail(record: ScanDetailView) -> ScanDetail:
     return ScanDetail(
         **to_summary(record).model_dump(),
         risk_points=record.risk_points,
-        files=[FileSummary.model_validate(f) for f in record.files],
+        files=[file_summary(f) for f in record.files],
+        unverified_files=record.unverified_files,
+        provisional=record.provisional,
         errors=record.errors,
         findings=[FindingOut.model_validate(f) for f in record.findings],
     )

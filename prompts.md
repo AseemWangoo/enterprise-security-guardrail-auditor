@@ -470,14 +470,38 @@ lets go for it
 - After: 211 passed, branch coverage 96.62%; breaking tests 87 PASS, 0 FAIL, 6 NOTE, with the same observations apart from timings; ruff and mypy strict clean; sample scores unchanged with the LLM off.
 - Commit: local on branch `llm`, not pushed.
 
+## Follow-up: guardrails on LLM answers
+
+### Entry 20 | Phase LLM | Elapsed 9:05
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+- Require every LLM-extracted resource to quote a snippet that appears verbatim in the input, and drop any resource that doesn't.
+- Mark LLM-routed files as unverified in the score and the dashboard, rather than letting them count as clean.
+- Treat a zero-resource LLM result for a file that failed to parse as an error, not a pass.
+~~~
+
+- Purpose: Make the optional LLM path on branch `llm` fail safe: only keep LLM resources backed by verbatim evidence from the input, never present an LLM-routed file as a verified clean result, and treat an empty LLM answer for a file the deterministic parser could not read as an error.
+- Baseline before changes: 211 passed, branch coverage 96.62%; breaking tests 87 PASS, 0 FAIL, 6 NOTE; ruff and mypy strict clean; samples insecure.tf 99/F, insecure_cfn.yaml 98/F, secure.tf 0/A, secure_cfn.yaml 0/A.
+- Result/Fixes:
+  - Evidence: the LLM output schema and system prompt now require a `snippet` per resource. `parsers/llm_output.py` returns `LLMResource` (resource plus snippet) and adds `verify_evidence`, which keeps a resource only if its snippet appears in the redacted text sent to the model. Normalisation: CRLF/CR to LF and trimming whitespace around the whole snippet only. The snippet is also looked up in the original file to set `Resource.line` (falling back to the line in the redacted text). Dropped resources are counted per file (`dropped_resources`) and noted in `route_reason`, for example `dropped 1 unverified llm resource (1 snippet not in input)`. The `LLMParser` port and the OpenAI-compatible adapter now return `LLMResource`.
+  - Unverified: each file summary has `verified` (false for every LLM-routed file) and `dropped_resources`; the scan detail has `unverified_files` and `provisional` (true when any file was LLM-routed). Score and grade are computed as before; a provisional scan is labelled instead of regraded. The dashboard shows an "Unverified (LLM)" badge per LLM file, a "Provisional score" warning beside the Risk Score, a "provisional" label on the grade, and replaces the "passes every guardrail" message for provisional scans with no findings.
+  - Empty result: for `parse_error` and `unsupported_file_type`, an LLM result with zero resources after validation and snippet filtering makes the file an error (`<reason>; llm_empty_result`, error `<file>: llm_empty_result (...)`), reported like other parse errors and giving 422 when no file could be parsed. For `unresolved_references` the deterministic parse succeeded, so an empty LLM answer keeps that result (`unresolved_references; llm_failed`).
+  - Existing LLM routing tests: the fake LLM now quotes its input as evidence by default, and assertions were adapted to `LLMResource`.
+  - Tests: new `tests/test_llm_guardrails.py` (21 tests with a fake LLM), covering hallucinated, partial, missing and blank snippets, line-ending tolerance, snippets that only match after redaction, all resources dropped leading to an error, empty results for parse errors and unsupported types, mixed verified/unverified scans, API fields, 422 on an empty result, and the dashboard badge and warning.
+  - README: added "Guardrails on LLM answers" under the LLM path section.
+- After: 232 passed, branch coverage 96.78%; breaking tests 87 PASS, 0 FAIL, 6 NOTE, with the same observations apart from timings and timestamps; ruff and mypy strict clean; sample scores unchanged with the LLM off.
+- Commit: local on branch `llm`, not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 19 (entry 1 is the exact required kickoff prompt)
-- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off)
-- Tests: 211 passed; branch coverage 96.6% (gate 80%)
+- Total prompts so far: 20 (entry 1 is the exact required kickoff prompt)
+- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off) and the Entry 20 LLM guardrails (LLM off)
+- Tests: 232 passed; branch coverage 96.8% (gate 80%)
 - Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py; Entry 19 adds adapters/ (LLM client) wired only in main.py
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 4:46
+Elapsed Time: 9:05

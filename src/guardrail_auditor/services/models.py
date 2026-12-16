@@ -37,6 +37,17 @@ class Analysis:
     risk: RiskScore
     files: list[dict[str, Any]]
     errors: list[str]
+    unverified_files: int = 0
+
+    @property
+    def provisional(self) -> bool:
+        """True when any file was routed to the LLM, so the score is not fully verified."""
+        return self.unverified_files > 0
+
+
+def count_unverified(files: list[dict[str, Any]]) -> int:
+    """Files in a stored scan summary list that the LLM handled (older scans: none)."""
+    return sum(1 for f in files if not f.get("verified", f.get("route", "deterministic") != "llm"))
 
 
 @dataclass(frozen=True)
@@ -81,6 +92,12 @@ class ScanDetailView(ScanSummaryView):
     files: list[dict[str, Any]]
     errors: list[str]
     findings: list[FindingView]
+    unverified_files: int = 0
+
+    @property
+    def provisional(self) -> bool:
+        """True when any file was routed to the LLM, so the score is not fully verified."""
+        return self.unverified_files > 0
 
 
 @dataclass(frozen=True)

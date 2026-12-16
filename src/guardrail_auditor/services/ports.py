@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from guardrail_auditor.parsers import Resource
+from guardrail_auditor.parsers.llm_output import LLMResource
 from guardrail_auditor.services.models import FindingView, NewScan, ScanDetailView, ScanSummaryView
 
 # Ids are positive signed 64-bit integers (the SQLite INTEGER range). Entry points validate
@@ -37,4 +37,4 @@ class LLMParser(Protocol):
 
     name: str
 
-    def parse(self, filename: str, content: str) -> list[Resource]: ...
+    def parse(self, filename: str, content: str) -> list[LLMResource]: ...

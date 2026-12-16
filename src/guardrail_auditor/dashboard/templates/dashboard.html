@@ -39,6 +39,10 @@
     form.upload { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
     input, button { font:inherit; } button { background:#2563eb; color:#fff; border:0;
       padding:8px 14px; border-radius:8px; cursor:pointer; }
+    .unverified { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11px;
+      font-weight:700; color:#1c1917; background:#f59e0b; margin-left:4px; }
+    .provisional { background:#451a03; border:1px solid #b45309; color:#fde68a; padding:10px 14px;
+      border-radius:8px; margin-top:12px; font-size:13px; }
     input[type=password] { background:#0b1222; color:var(--text); border:1px solid var(--line);
       padding:7px 10px; border-radius:8px; }
   </style>
@@ -65,6 +69,7 @@
   </section>
 
   {% if scan %}
+  {% set unverified = scan.files | selectattr('route', 'equalto', 'llm') | list %}
   <div class="grid">
     <section class="card">
       <h2>Risk Score · scan #{{ scan.id }}</h2>
@@ -72,9 +77,18 @@
         <canvas id="gauge" aria-label="Risk score gauge"></canvas>
         <div class="value"><b id="score-value">{{ scan.risk_score }}</b>
           <span>/ 100 · Grade
-            <span class="grade" style="background: {{ grade_colors.get(scan.grade, '#64748b') }}">{{ scan.grade }}</span>
+            <span class="grade" style="background: {{ grade_colors.get(scan.grade, '#64748b') }}">{{ scan.grade }}</span>{% if unverified %} <span class="unverified" id="grade-provisional">provisional</span>{% endif %}
           </span></div>
       </div>
+      {% if unverified %}
+      <div class="provisional" role="alert" id="provisional-warning">
+        <b>Provisional score:</b> {{ unverified | length }} file{{ '' if unverified | length == 1 else 's' }}
+        in this scan {{ 'was' if unverified | length == 1 else 'were' }} parsed by the LLM and
+        {{ 'is' if unverified | length == 1 else 'are' }} <b>unverified</b>. The score and grade only
+        reflect what the LLM reported, so this is not a verified pass. Review the unverified
+        file{{ '' if unverified | length == 1 else 's' }} by hand.
+      </div>
+      {% endif %}
       <div class="stats">
         <span><b>{{ scan.name }}</b></span>
         <span>Resources <b>{{ scan.resource_count }}</b></span>
@@ -95,7 +109,7 @@
   <section class="card">
     <h2>Findings ({{ scan.finding_count }})</h2>
     {% if scan.errors %}<p class="error">Parse errors: {{ scan.errors | join('; ') }}</p>{% endif %}
-    {% if scan.files %}<p class="files">Files: {% for f in scan.files %}{{ f.filename }} ({{ f.format or 'unparsed' }}, {{ f.resource_count }} resources, route: {{ f.route or 'deterministic' }}{% if f.route_reason %} / {{ f.route_reason }}{% endif %}){% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+    {% if scan.files %}<p class="files">Files: {% for f in scan.files %}{{ f.filename }} ({{ f.format or 'unparsed' }}, {{ f.resource_count }} resources, route: {{ f.route or 'deterministic' }}{% if f.route_reason %} / {{ f.route_reason }}{% endif %}){% if f.route == 'llm' %} <span class="unverified">Unverified (LLM)</span>{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
     {% if scan.findings %}
     <table>
       <thead><tr><th>Severity</th><th>Rule</th><th>Resource</th><th>Location</th><th>Issue</th><th>Remediation</th></tr></thead>
@@ -113,7 +127,13 @@
       </tbody>
     </table>
     {% else %}
+    {% if unverified %}
+    <p class="provisional">No findings were reported, but {{ unverified | length }} file{{ '' if unverified | length == 1 else 's' }}
+      {{ 'was' if unverified | length == 1 else 'were' }} parsed by the LLM and {{ 'is' if unverified | length == 1 else 'are' }}
+      unverified. This is not a verified pass.</p>
+    {% else %}
     <p>No findings. This configuration passes every guardrail.</p>
+    {% endif %}
     {% endif %}
   </section>
   {% else %}

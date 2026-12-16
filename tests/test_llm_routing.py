@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,8 +14,12 @@ from fastapi.testclient import TestClient
 from guardrail_auditor.adapters.llm_openai import LLMClientError, OpenAICompatibleParser
 from guardrail_auditor.config import Settings
 from guardrail_auditor.main import build_llm_parser, create_app
-from guardrail_auditor.parsers import ParseError, Resource, parse_file
-from guardrail_auditor.parsers.llm_output import MAX_LLM_RESOURCES, resources_from_llm_json
+from guardrail_auditor.parsers import ParseError, parse_file
+from guardrail_auditor.parsers.llm_output import (
+    MAX_LLM_RESOURCES,
+    LLMResource,
+    resources_from_llm_json,
+)
 from guardrail_auditor.services.models import ScanInputError, UploadedFile
 from guardrail_auditor.services.router import ScanRouter
 from guardrail_auditor.services.scans import analyse_uploads
@@ -41,16 +46,27 @@ class FakeLLM:
 
     name = "fake"
 
-    def __init__(self, answer: str = PUBLIC_BUCKET, error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        answer: str = PUBLIC_BUCKET,
+        error: Exception | None = None,
+        *,
+        quote_input: bool = True,
+    ) -> None:
         self.answer = answer
         self.error = error
+        self.quote_input = quote_input
         self.calls: list[tuple[str, str]] = []
 
-    def parse(self, filename: str, content: str) -> list[Resource]:
+    def parse(self, filename: str, content: str) -> list[LLMResource]:
         self.calls.append((filename, content))
         if self.error is not None:
             raise self.error
-        return resources_from_llm_json(self.answer, filename)
+        items = resources_from_llm_json(self.answer, filename)
+        if self.quote_input:
+            # Behave like a faithful model: quote the input it was given as evidence.
+            items = [replace(i, evidence=i.evidence or content) for i in items]
+        return items
 
 
 def _sample(name: str) -> str:
@@ -171,7 +187,7 @@ def test_mixed_formats_from_llm_report_no_single_format() -> None:
 
 def test_llm_output_accepts_code_fences() -> None:
     fenced = ("~~~json\n" + PUBLIC_BUCKET + "\n~~~").replace("~", "\x60")
-    assert resources_from_llm_json(fenced, "f")[0].properties["acl"] == "public-read"
+    assert resources_from_llm_json(fenced, "f")[0].resource.properties["acl"] == "public-read"
     assert resources_from_llm_json('{"resources": []}', "f") == []
 
 
@@ -233,7 +249,7 @@ def test_openai_adapter_builds_request_and_validates_answer() -> None:
     assert timeout == 3
     assert request.get_header("Authorization") == "Bearer sk-test"
     assert json.loads(request.data)["model"] == "m"
-    assert resources[0].type == "aws_s3_bucket"
+    assert resources[0].resource.type == "aws_s3_bucket"
     assert "sk-test" not in repr(client)
 
 

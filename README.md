@@ -199,13 +199,59 @@ a file to the LLM parser when the LLM is enabled and the deterministic path cann
 | llm | `parse_error` | The file failed to parse, or is not Terraform/CloudFormation |
 | llm | `unresolved_references` | Only with `GA_LLM_ROUTE_UNRESOLVED=true`: Terraform with module calls or var/local/data/module references |
 | deterministic | `<reason>; llm_failed` | The LLM failed, timed out, was over the size limit or returned invalid JSON; the deterministic result (or today's parse error) is kept |
+| deterministic | `unresolved_references; llm_failed` | Also when the LLM answered but no resource survived the evidence check: the deterministic parse of that file is kept |
+| llm | `<reason>; llm_empty_result` | The file could not be parsed deterministically (`parse_error` or `unsupported_file_type`) and the LLM returned no resources, or none survived the evidence check. The file is an **error**, reported like any other parse error |
 
-The LLM must return strict JSON (`{"resources": [{"type", "name", "format", "properties"}]}`),
-which is validated into the same `Resource` objects, so the same rules and scoring apply. Content
-is redacted before it is sent. A scan never fails because the LLM failed. Each file summary in
-`GET /api/v1/scans/{id}` carries `route` and `route_reason`, and the dashboard lists them under
-Findings. With `GA_LLM_ENABLED` unset, unsupported files are still rejected exactly as before
-(422 from the API, an error from the CLI). The CLI always uses the deterministic path.
+The LLM must return strict JSON
+(`{"resources": [{"type", "name", "format", "properties", "snippet"}]}`), which is validated into
+the same `Resource` objects, so the same rules and scoring apply. Content is redacted before it is
+sent. A scan never fails because the LLM failed. Each file summary in `GET /api/v1/scans/{id}`
+carries `route` and `route_reason`, and the dashboard lists them under Findings. With
+`GA_LLM_ENABLED` unset, unsupported files are still rejected exactly as before (422 from the API,
+an error from the CLI). The CLI always uses the deterministic path.
+
+#### Guardrails on LLM answers
+
+An LLM answer is a claim, not a parse, so three guardrails keep it from making a file look safer
+than it is:
+
+1. **Verbatim evidence.** Every resource must carry a `snippet`: text copied from the file. The
+   snippet is checked against the text that was actually sent to the model (the redacted file).
+   Normalisation is minimal: CRLF and CR line endings become LF, and whitespace around the whole
+   snippet is ignored. Inner spacing, indentation, letter case and quotes must match exactly, so a
+   paraphrased or partial snippet does not count. A resource whose snippet is missing, blank or
+   not found is dropped. The snippet is also looked up in the original file; that match is not
+   required, because a snippet may quote a redaction marker such as `[REDACTED]`, but when it is
+   found it gives the line number in the original. Otherwise the line comes from the redacted
+   text, which has the same line layout. The number of dropped resources is stored per file as
+   `dropped_resources`, and `route_reason` gets a note such as
+   `parse_error; dropped 2 unverified llm resources (1 snippet not in input, 1 missing snippet)`.
+2. **Unverified results.** Every file routed to the LLM is marked `verified: false` in its file
+   summary (deterministic files are `verified: true`), including an LLM-routed file that ended as
+   an `llm_empty_result` error. The scan detail reports `unverified_files` (how many files the LLM
+   handled) and `provisional: true` when that count is above zero. The score and grade are still
+   computed the same way from the findings, but when a scan is provisional the dashboard shows a
+   "Provisional score" warning next to the Risk Score, adds a "provisional" label to the grade,
+   puts an "Unverified (LLM)" badge on each LLM-routed file, and replaces "No findings. This
+   configuration passes every guardrail." with a note that the result is not a verified pass. So
+   an LLM-routed file with no findings never looks like a clean A pass. The grade letter itself is
+   not changed, because findings from LLM-extracted resources are still real findings and a
+   capped or altered grade would hide them. The scan list (`GET /api/v1/scans`) is unchanged.
+   Scans stored before this change have no `verified` key; they are read as verified unless their
+   route is `llm`.
+3. **Empty LLM result.** When the deterministic parser could not read a file (`parse_error`, and
+   also `unsupported_file_type`, where nothing was parsed either) and the LLM result has zero
+   resources after validation and snippet filtering, the file is an error: route `llm`,
+   `route_reason` ending in `llm_empty_result`, and an error such as
+   `broken.tf: llm_empty_result (the LLM extracted no verifiable resources)`. It is listed in the
+   scan's `errors` and shown under "Parse errors", like other parse errors, and if no file in the
+   scan could be parsed the API returns 422. For `unresolved_references` the deterministic parser
+   did read the file, so an empty LLM result keeps that deterministic result instead
+   (`unresolved_references; llm_failed`).
+
+These fields are additions only: `verified` and `dropped_resources` on each file summary, and
+`unverified_files` and `provisional` on the scan detail. With the LLM off, every file is
+deterministic and verified, `provisional` is false, and scores are unchanged.
 
 Adding a rule is one decorated function: `@register(id=..., severity=..., resource_types=...)`
 returning a list of messages. Tests require each rule to have a failing and a passing fixture.

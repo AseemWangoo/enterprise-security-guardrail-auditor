@@ -14,7 +14,13 @@ from sqlalchemy.orm import Session
 
 from guardrail_auditor.db.models import FindingRecord, ScanRecord
 from guardrail_auditor.db.session import create_db_engine, make_session_factory
-from guardrail_auditor.services.models import FindingView, NewScan, ScanDetailView, ScanSummaryView
+from guardrail_auditor.services.models import (
+    FindingView,
+    NewScan,
+    ScanDetailView,
+    ScanSummaryView,
+    count_unverified,
+)
 
 
 def _finding_view(record: FindingRecord) -> FindingView:
@@ -61,6 +67,7 @@ def _detail_view(record: ScanRecord) -> ScanDetailView:
         files=record.files,
         errors=record.errors,
         findings=[_finding_view(f) for f in record.findings],
+        unverified_files=count_unverified(record.files),
     )
 
 
