@@ -135,12 +135,31 @@ is not good, keep it simple
 | 3 | 0:13 | mypy: variable `pab` reused with two types | Renamed to `pab_config` |
 | 4 | 0:13 | ruff E501/SIM108 | ruff format, ternary rewrite, E501 ignored for test fixtures only |
 
+
+### Entry 4 | Phase Follow-up | Elapsed 1:42
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+which key is required for GA_API_KEY?
+
+{"ts": "2026-12-16T11:35:54.884808+00:00", "level": "WARNING", "logger": "guardrail_auditor.app", "message": "GA_API_KEY is not set: API authentication is DISABLED (dev mode)"}
+
+is this an LLM key? if yes which one
+~~~
+
+- Purpose: Understand the startup warning and whether GA_API_KEY needs a provider key.
+- Result / iteration notes: Checked `.env.example`, `config.py` and `auth.py`. GA_API_KEY is not an
+  LLM key. It is an optional shared secret that the app itself checks against the `X-API-Key`
+  header. The candidate chooses the value. When it is unset, the API stays open and this warning
+  is logged. No code changed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 3 (entry 1 is the exact required kickoff prompt)
+- Total prompts so far: 4 (entry 1 is the exact required kickoff prompt)
 - Tests: 97 passed; branch coverage 95.5% (gate 80%)
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 1:37
+Elapsed Time: 1:42
