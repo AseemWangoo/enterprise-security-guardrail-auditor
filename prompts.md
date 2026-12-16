@@ -134,6 +134,13 @@ is not good, keep it simple
 | 2 | 0:12 | IAM inline policy with escaped JSON in HCL not detected | Un-escape `\"` before parsing; regression test `GA-IAM-001-inline.tf` |
 | 3 | 0:13 | mypy: variable `pab` reused with two types | Renamed to `pab_config` |
 | 4 | 0:13 | ruff E501/SIM108 | ruff format, ternary rewrite, E501 ignored for test fixtures only |
+| 5 | 2:53 | C04-C06: CloudFormation intrinsic in AccessControl caused 500 (unhashable dict) | `possible_values` helper (Fn::If worst case, other intrinsics unknown) + per-rule safety net in `evaluate()` |
+| 6 | 2:53 | T02: Terraform `dynamic` ingress blocks ignored | Expand dynamic blocks; resolve for_each from literals, locals and variable defaults |
+| 7 | 2:53 | B04: `aws_s3_bucket_acl` grant to AllUsers missed | Check grants to AllUsers / AuthenticatedUsers (any permission), incl. legacy inline grants |
+| 8 | 2:53 | M23: YAML alias bomb hung the scan | Reject >100,000 nodes after alias expansion and recursive aliases (422) |
+| 9 | 2:53 | M22: deep YAML nesting caused 500 | Catch RecursionError and reject nesting >50 levels (422) |
+| 10 | 2:53 | A10: oversized scan id caused 500 | Path ids validated to 1..2^63-1 (422) |
+| 11 | 2:53 | M20: 25 files gave 400 "Maximum number of files is 21" | Shared `read_form` maps it to 422 "At most 20 files per scan" |
 
 
 ### Entry 4 | Phase Follow-up | Elapsed 1:42
@@ -154,12 +161,97 @@ is this an LLM key? if yes which one
   header. The candidate chooses the value. When it is unset, the API stays open and this warning
   is logged. No code changed.
 
+## Follow-up: breaking tests
+
+### Entry 5 | Phase Testing | Elapsed 1:57
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+perfect! lets start by testing the code now, i have the site up in my local
+
+i have tested the rules section, the health section and the scans section with the files under the samples folder
+
+i want you to come up with tests which can break the system
+~~~
+
+- Purpose: Design and run adversarial tests that try to break the system, and report what breaks.
+  Testing only: no fixes in this turn, and the candidate's running local server and database are
+  left alone.
+- Result / iteration notes:
+  - Added `tests/breaking/`: 33 crafted input files in `inputs/`, a runner `run_breaking.py`
+    (FastAPI TestClient with its own temporary SQLite files; slow inputs run in a subprocess with a
+    timeout), `RESULTS.md`, `results.json` and a short README. Re-run with
+    `.venv/bin/python tests/breaking/run_breaking.py`. The normal pytest run does not collect it.
+  - 93 checks: 75 PASS, 10 FAIL, 8 NOTE (limitations / design choices).
+  - Bugs found (not fixed, awaiting the candidate's review):
+    1. High: CloudFormation `AccessControl` given as `!Ref`, `!If` or long-form `Fn::If` crashes the
+       scan with HTTP 500 (`TypeError: unhashable type: 'dict'` in `rules/s3.py`
+       `check_public_bucket`). Repro: `cfn_shorthand_getatt_sub.yaml`, `cfn_fn_if_condition.yaml`,
+       `cfn_long_form_intrinsics.json`.
+    2. High: Terraform `dynamic "ingress"` blocks are ignored, so open SSH/RDP inside them is missed
+       (`tf_dynamic_ingress_block.tf` scores 4 / A).
+    3. High: `aws_s3_bucket_acl` with a `grant` to the AllUsers group is not flagged as public
+       (`bypass_s3_acl_grant_public.tf`, 24 / B).
+    4. Medium: a 441-byte YAML alias bomb (`cfn_alias_bomb.yaml`) makes the scan hang past the 20 s
+       timeout (denial of service).
+    5. Medium: CloudFormation YAML nested 3000 levels deep returns HTTP 500 (`RecursionError`).
+    6. Medium: a scan id larger than SQLite's 64-bit integer returns HTTP 500 (`OverflowError`) on
+       `/api/v1/scans/{id}` and `/dashboard/scans/{id}`.
+    7. Low: a ~950 KB file with 6442 security groups takes about 36 s and ~300 MB.
+    8. Low: Terraform JSON (`.tf.json`) is treated as CloudFormation and rejected (422).
+    9. Low: 25 files in one upload returns 400 from Starlette instead of the app's 422.
+    10. Low: CIDR with surrounding whitespace (`" 0.0.0.0/0 "`) is not matched as open. Uppercase ACL
+        `"Public-Read"` is not matched (AWS would reject both values, so low impact).
+  - Notes: values behind Terraform variables or CFN parameters/`Fn::If` cannot be resolved statically
+    and are treated as clean; `module` blocks are not expanded; secrets hidden by `base64decode()` or
+    inside `user_data` are not detected; the dashboard is readable without the API key (documented
+    local read-only UI).
+  - Held up: truncated/malformed inputs (422), binary and non-UTF-8 (422), >1 MB (413), path
+    traversal filenames (stored as labels only), XSS in filenames, attributes and resource names
+    (escaped), bucket policy `Principal "*"`, partial Public Access Block, IPv6 `::/0`, port ranges,
+    protocol `-1`, separate ingress rule resources, heredocs, count/for_each, API key checks, SQL
+    injection-style ids (422), wrong methods (405), rate limiting (429), scoring bounds.
+  - Iteration: the first run used `sqlite:///:memory:`, which gives each connection its own empty
+    database, so most scans returned 500. That was a harness mistake, not an app bug; switched the
+    runner to temporary SQLite files and re-ran.
+  - Existing suite unchanged: 97 passed; ruff clean; mypy strict clean. No application code changed.
+
+## Follow-up: fix high and medium bugs
+
+### Entry 6 | Phase Testing | Elapsed 2:53
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+Yes please fix the medium and high ones
+~~~
+
+- Purpose: Fix the 3 high and 4 medium bugs found by the breaking tests in Entry 5, with regression tests. The low ones (M25, M08, T08/T09) stay as documented limitations.
+- Fixes:
+  - High 1 (C04-C06, 500 on CloudFormation intrinsics): new `possible_values` / `possible_items` helpers. `Fn::If` yields both branches (worst case), `Ref AWS::NoValue` yields nothing, other intrinsics are treated as unknown instead of being compared as literals. Used for S3 AccessControl and Public Access Block, security group ingress and CIDRs, and RDS PubliclyAccessible. `evaluate()` now has a per-rule safety net: a rule that raises is logged and skipped, so a scan cannot 500 because of one rule.
+  - High 2 (T02, Terraform `dynamic` blocks ignored): the parser expands `dynamic "x" { for_each, content }` into ordinary blocks. for_each is resolved when statically visible (a literal list or map, a literal `local`, or a variable `default`); references `<iterator>.value`, `.key` and `.value.field` are substituted, and a custom `iterator` is honoured. When for_each is unknown, one content block is kept.
+  - High 3 (B04, ACL grants missed): GA-S3-001 now checks `aws_s3_bucket_acl` `access_control_policy` grants and legacy inline `grant` blocks on `aws_s3_bucket`. Any permission (READ, WRITE, READ_ACP, WRITE_ACP, FULL_CONTROL) to the AllUsers or AuthenticatedUsers group is flagged.
+  - Medium 4 (M23, YAML alias bomb hang): the CloudFormation YAML loader computes the node count after alias expansion (memoised, no expansion) and rejects more than 100,000 nodes or recursive aliases with a 422.
+  - Medium 5 (M22, deep nesting 500): RecursionError is caught, and templates nested deeper than 50 levels (YAML or JSON) are rejected with a 422.
+  - Medium 6 (A10, oversized scan id 500): `scan_id` and `finding_id` path parameters are validated to 1..2^63-1 (the SQLite integer range) on `/api/v1/scans/{id}`, the explain route and `/dashboard/scans/{id}`; out-of-range ids get 422 instead of a driver overflow.
+  - Medium 7 (M20, 400 "Maximum number of files is 21"): a shared `read_form` helper turns Starlette's file-count error into the app's own limit: the API returns 422 "At most 20 files per scan", the dashboard shows the same message on its 400 error page.
+- Regression tests: `tests/test_regressions.py` (30 tests) covers every fix, including 20 files still accepted and normal YAML anchors still working.
+- Results:
+  - pytest: 127 passed (was 97), branch coverage 95.3% (gate 80%)
+  - ruff check and ruff format: clean; mypy strict: clean
+  - Breaking tests: before 75 PASS / 10 FAIL / 8 NOTE; after 83 PASS / 4 FAIL / 6 NOTE (93 checks). The 4 FAILs are the lows left by request: M08, M25, T08, T09.
+  - Samples: insecure.tf 99/F, insecure_cfn.yaml 98/F, secure.tf 0/A, secure_cfn.yaml 0/A (unchanged)
+- Not fixed (by request): M25 (slow very large file), M08 (`.tf.json`), T08/T09 (whitespace and case variants). NOTE items stay documented limitations (for example C04: an AccessControl that is a plain `!Ref` is unknown, so it is not flagged).
+- Commit: local only on main, not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 4 (entry 1 is the exact required kickoff prompt)
-- Tests: 97 passed; branch coverage 95.5% (gate 80%)
+- Total prompts so far: 6 (entry 1 is the exact required kickoff prompt)
+- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks)
+- Tests: 127 passed; branch coverage 95.3% (gate 80%)
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 1:42
+Elapsed Time: 3:01

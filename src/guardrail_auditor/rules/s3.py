@@ -2,8 +2,17 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from guardrail_auditor.parsers.models import Resource
-from guardrail_auditor.rules.helpers import as_list, first_block, is_true, references, related
+from guardrail_auditor.rules.helpers import (
+    as_list,
+    first_block,
+    is_true,
+    possible_values,
+    references,
+    related,
+)
 from guardrail_auditor.rules.policies import is_public_policy
 from guardrail_auditor.rules.registry import ScanContext, Severity, register
 
@@ -23,6 +32,37 @@ PAB_FLAGS_CFN = (
     "RestrictPublicBuckets",
 )
 
+PUBLIC_GRANTEE_GROUPS = ("/global/AllUsers", "/global/AuthenticatedUsers")
+
+
+def _public_grants(props: dict[str, Any]) -> list[str]:
+    """Grants to the AllUsers / AuthenticatedUsers groups (any permission)."""
+    grants: list[Any] = []
+    for acp in as_list(props.get("access_control_policy")):
+        if isinstance(acp, dict):
+            grants.extend(as_list(acp.get("grant")))
+    grants.extend(as_list(props.get("grant")))  # legacy inline grant blocks on aws_s3_bucket
+    issues: list[str] = []
+    for grant in grants:
+        if not isinstance(grant, dict):
+            continue
+        uris = [grant.get("uri")] + [
+            g.get("uri") for g in as_list(grant.get("grantee")) if isinstance(g, dict)
+        ]
+        perms = [
+            str(p) for p in as_list(grant.get("permission")) + as_list(grant.get("permissions"))
+        ]
+        for uri in uris:
+            if isinstance(uri, str) and uri.rstrip("/").endswith(PUBLIC_GRANTEE_GROUPS):
+                group = uri.rstrip("/").rsplit("/", 1)[-1]
+                issues.append(f"ACL grants {', '.join(perms) or 'access'} to the {group} group")
+    return issues
+
+
+def _all_true(value: Any) -> bool:
+    values = possible_values(value)
+    return bool(values) and all(is_true(v) for v in values)
+
 
 @register(
     id="GA-S3-001",
@@ -39,13 +79,14 @@ def check_public_bucket(resource: Resource, ctx: ScanContext) -> list[str]:
     issues: list[str] = []
     props = resource.properties
     if resource.source_format == "terraform":
-        acls = [props.get("acl")] + [
-            r.properties.get("acl")
-            for r in related(ctx.resources, resource, ("aws_s3_bucket_acl",), "bucket")
-        ]
+        acl_resources = related(ctx.resources, resource, ("aws_s3_bucket_acl",), "bucket")
+        acls = [props.get("acl")] + [r.properties.get("acl") for r in acl_resources]
         for acl in acls:
-            if acl in TF_PUBLIC_ACLS:
+            if isinstance(acl, str) and acl in TF_PUBLIC_ACLS:
                 issues.append(f"Bucket ACL is '{acl}'")
+        issues.extend(_public_grants(props))
+        for acl_resource in acl_resources:
+            issues.extend(_public_grants(acl_resource.properties))
         for pab in related(
             ctx.resources, resource, ("aws_s3_bucket_public_access_block",), "bucket"
         ):
@@ -56,12 +97,13 @@ def check_public_bucket(resource: Resource, ctx: ScanContext) -> list[str]:
             if is_public_policy(pol.properties.get("policy")):
                 issues.append(f"Bucket policy {pol.name} allows Principal '*'")
     else:
-        acl = props.get("AccessControl")
-        if acl in CFN_PUBLIC_ACLS:
-            issues.append(f"Bucket AccessControl is '{acl}'")
-        pab_config = props.get("PublicAccessBlockConfiguration")
-        if isinstance(pab_config, dict):
-            off = [flag for flag in PAB_FLAGS_CFN if not is_true(pab_config.get(flag))]
+        for acl in possible_values(props.get("AccessControl")):
+            if isinstance(acl, str) and acl in CFN_PUBLIC_ACLS:
+                issues.append(f"Bucket AccessControl is '{acl}'")
+        for pab_config in possible_values(props.get("PublicAccessBlockConfiguration")):
+            if not isinstance(pab_config, dict):
+                continue
+            off = [flag for flag in PAB_FLAGS_CFN if not _all_true(pab_config.get(flag))]
             if off:
                 issues.append(
                     f"PublicAccessBlockConfiguration not fully enabled ({', '.join(off)})"

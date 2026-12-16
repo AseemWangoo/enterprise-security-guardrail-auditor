@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from guardrail_auditor.parsers.models import Resource
-from guardrail_auditor.rules.helpers import is_true
+from guardrail_auditor.rules.helpers import is_true, possible_values
 from guardrail_auditor.rules.registry import ScanContext, Severity, register
 
 # resource type -> (encryption attribute, attribute that delegates encryption to a cluster)
@@ -50,6 +50,7 @@ def check_storage_encryption(resource: Resource, ctx: ScanContext) -> list[str]:
 )
 def check_rds_public(resource: Resource, ctx: ScanContext) -> list[str]:
     key = "publicly_accessible" if resource.source_format == "terraform" else "PubliclyAccessible"
-    if is_true(resource.properties.get(key)):
+    value = resource.properties.get(key)
+    if is_true(value) or any(is_true(v) for v in possible_values(value)):
         return [f"'{key}' is true"]
     return []

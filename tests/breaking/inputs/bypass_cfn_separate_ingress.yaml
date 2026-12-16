@@ -1,0 +1,13 @@
+Resources:
+  SG:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: x
+  Ingress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SG
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      CidrIpv6: ::/0

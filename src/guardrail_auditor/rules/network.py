@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from guardrail_auditor.parsers.models import Resource
-from guardrail_auditor.rules.helpers import OPEN_CIDRS, as_list
+from guardrail_auditor.rules.helpers import OPEN_CIDRS, as_list, possible_items
 from guardrail_auditor.rules.registry import Check, ScanContext, Severity, register
 
 SG_TYPES = (
@@ -86,14 +86,14 @@ def ingress_rules(resource: Resource) -> list[IngressRule]:
             )
         )
     elif resource.type == "AWS::EC2::SecurityGroup":
-        for blk in as_list(props.get("SecurityGroupIngress")):
+        for blk in possible_items(props.get("SecurityGroupIngress")):
             if isinstance(blk, dict):
-                cidrs = as_list(blk.get("CidrIp")) + as_list(blk.get("CidrIpv6"))
+                cidrs = possible_items(blk.get("CidrIp")) + possible_items(blk.get("CidrIpv6"))
                 rules.append(
                     _make_rule(blk.get("FromPort"), blk.get("ToPort"), blk.get("IpProtocol"), cidrs)
                 )
     elif resource.type == "AWS::EC2::SecurityGroupIngress":
-        cidrs = as_list(props.get("CidrIp")) + as_list(props.get("CidrIpv6"))
+        cidrs = possible_items(props.get("CidrIp")) + possible_items(props.get("CidrIpv6"))
         rules.append(
             _make_rule(props.get("FromPort"), props.get("ToPort"), props.get("IpProtocol"), cidrs)
         )

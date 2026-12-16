@@ -7,12 +7,15 @@ problem it found (an empty list means the resource passes).
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 
 from guardrail_auditor.config import DEFAULT_REQUIRED_TAGS
 from guardrail_auditor.parsers.models import Resource
+
+logger = logging.getLogger(__name__)
 
 
 class Severity(StrEnum):
@@ -126,7 +129,12 @@ def evaluate(
         for resource in resources:
             if not rule.applies_to(resource):
                 continue
-            for message in rule.check(resource, ctx):
+            try:
+                messages = rule.check(resource, ctx)
+            except Exception:  # one rule must never fail the whole scan
+                logger.exception("Rule %s failed on %s; skipping", rule.id, resource.address)
+                continue
+            for message in messages:
                 findings.append(
                     Finding(
                         rule_id=rule.id,

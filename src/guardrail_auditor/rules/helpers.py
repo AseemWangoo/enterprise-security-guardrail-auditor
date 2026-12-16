@@ -89,3 +89,31 @@ def related(
         and (target.source_format == "terraform" or r.source_file == target.source_file)
         and references(r.properties.get(attr), target)
     ]
+
+
+def possible_values(value: Any) -> list[Any]:
+    """Concrete values a CloudFormation property may take.
+
+    `Fn::If` yields both branches (worst case); `Ref: AWS::NoValue` yields nothing; any other
+    intrinsic (Ref, Sub, GetAtt, ...) is unknown at scan time and yields nothing rather than
+    being compared as if it were a literal.
+    """
+    if isinstance(value, dict) and len(value) == 1:
+        if "Fn::If" in value:
+            args = value["Fn::If"]
+            if isinstance(args, list) and len(args) == 3:
+                return possible_values(args[1]) + possible_values(args[2])
+            return []
+        (key,) = value
+        if key == "Ref" or key == "Condition" or key.startswith("Fn::"):
+            return []
+    return [value]
+
+
+def possible_items(value: Any) -> list[Any]:
+    """Items of a CloudFormation list property, expanding Fn::If at list and item level."""
+    items: list[Any] = []
+    for candidate in possible_values(value):
+        for item in as_list(candidate):
+            items.extend(possible_values(item))
+    return items

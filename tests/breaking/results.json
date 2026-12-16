@@ -1,0 +1,839 @@
+[
+  {
+    "id": "M01",
+    "area": "input",
+    "test": "empty .tf file",
+    "expected": "HTTP in [201, 422]",
+    "observed": "HTTP 201, resources=0, findings=0, score=0/A, rules=[], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M02",
+    "area": "input",
+    "test": "comments-only .tf",
+    "expected": "201 with 0 resources",
+    "observed": "HTTP 201, resources=0, findings=0, score=0/A, rules=[], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M03",
+    "area": "input",
+    "test": "truncated Terraform (unclosed block)",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"truncated.tf: invalid Terraform/HCL (Unexpected token Token('$END', '') at line 3, column 1.)\"]}}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M04",
+    "area": "input",
+    "test": "malformed CloudFormation YAML",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"malformed_cfn.yaml: invalid CloudFormation YAML/JSON (while parsing a block mapping)\"]}}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M05",
+    "area": "input",
+    "test": "truncated CloudFormation JSON",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"truncated_cfn.json: invalid CloudFormation YAML/JSON (Expecting ',' delimiter: line 1 column 47 (char 46))\"]}}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M06",
+    "area": "input",
+    "test": "wrong extension (.txt) holding Terraform",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"wrong_extension.txt: unsupported file type (expected one of .tf, .yaml, .yml, .json, .template)\"]}}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M07",
+    "area": "input",
+    "test": "file without extension",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"no_extension: unsupported file type (expected one of .tf, .yaml, .yml, .json, .template)\"]}}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M08",
+    "area": "input",
+    "test": "Terraform JSON syntax (main.tf.json) with public-read bucket",
+    "expected": "parsed as Terraform, GA-S3-001 reported",
+    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"terraform_json.tf.json: not a CloudFormation template (missing 'Resources' map)\"]}}",
+    "status": "FAIL",
+    "severity": "Low"
+  },
+  {
+    "id": "M09",
+    "area": "input",
+    "test": "uppercase extension .TF",
+    "expected": "accepted like .tf",
+    "observed": "HTTP 201, resources=8, findings=23, score=99/F, rules=['GA-DATA-001', 'GA-DATA-002', 'GA-IAM-001', 'GA-LOG-001', 'GA-NET-001', 'GA-NET-002', 'GA-NET-003', 'GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-SEC-001', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": "Low"
+  },
+  {
+    "id": "M10",
+    "area": "input",
+    "test": "binary content named .tf",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": \"binary.tf is not UTF-8 text\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M11",
+    "area": "input",
+    "test": "non-UTF-8 (latin-1) bytes in a .tf file",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": \"latin1.tf is not UTF-8 text\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M12",
+    "area": "input",
+    "test": "batch where every file is empty or unparseable",
+    "expected": "HTTP in [201, 422]",
+    "observed": "HTTP 201, resources=0, findings=0, score=0/A, rules=[], errors=[\"truncated.tf: invalid Terraform/HCL (Unexpected token Token('$END', '') at line 3, column 1.)\"]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M13",
+    "area": "input",
+    "test": "JSON body with non-string content",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"string_type\", \"loc\": [\"files\", 0, \"content\"], \"msg\": \"Input should be a valid string\", \"input\": 123, \"url\": \"https://errors.pydantic.dev/2.14/v/string_type\"}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M14",
+    "area": "input",
+    "test": "path traversal in uploaded filename",
+    "expected": "treated as a label only; nothing written to disk",
+    "observed": "HTTP 201, resources=1, findings=5, score=49/D, rules=['GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]; stored filename='../../etc/passwd.tf'; files created in temp cwd=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M15",
+    "area": "dashboard",
+    "test": "XSS payload in uploaded filename rendered on dashboard",
+    "expected": "escaped in HTML",
+    "observed": "HTTP 201; raw script tag present: False",
+    "status": "PASS",
+    "severity": "Medium"
+  },
+  {
+    "id": "M16",
+    "area": "api",
+    "test": "unsupported Content-Type (application/xml)",
+    "expected": "HTTP in [415]",
+    "observed": "HTTP 415: {\"detail\": \"Use multipart/form-data (field 'files') or application/json\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M17",
+    "area": "api",
+    "test": "POST with no Content-Type and empty body",
+    "expected": "HTTP in [415, 422]",
+    "observed": "HTTP 415: {\"detail\": \"Use multipart/form-data (field 'files') or application/json\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M18",
+    "area": "api",
+    "test": "JSON body is an array",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"model_type\", \"loc\": [], \"msg\": \"Input should be a valid dictionary or instance of ScanRequestIn\", \"input\": [\"not\", \"an\", \"object\"], \"ctx\": {\"class_name\": \"ScanRequestIn\"}, \"url\": \"https://errors.pyd",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M19",
+    "area": "api",
+    "test": "file just over the 1 MB limit (multipart)",
+    "expected": "HTTP in [413]",
+    "observed": "HTTP 413: {\"detail\": \"big.tf exceeds the 1000000 byte upload limit\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M20",
+    "area": "api",
+    "test": "25 files in one upload (limit 20)",
+    "expected": "HTTP in [413, 422]",
+    "observed": "HTTP 422: {\"detail\": \"At most 20 files per scan\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M21",
+    "area": "api",
+    "test": "NUL byte in filename",
+    "expected": "HTTP in [201, 400, 422]",
+    "observed": "HTTP 201, resources=0, findings=0, score=0/A, rules=[], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M22",
+    "area": "input",
+    "test": "CloudFormation YAML nested 3000 levels deep",
+    "expected": "clean 4xx (or 201), no 500, crash or hang",
+    "observed": "{\"summary\": \"HTTP 422: {\\\"detail\\\": {\\\"message\\\": \\\"No file could be parsed\\\", \\\"errors\\\": [\\\"cfn_deep_nesting.yaml: template nesting is too deep to parse\\\"]}}\", \"status\": 422, \"seconds\": 0.83, \"max_rss_mb\": 76}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M23",
+    "area": "input",
+    "test": "YAML alias expansion bomb (441 bytes, 7 levels x 9)",
+    "expected": "handled quickly with bounded memory",
+    "observed": "{\"summary\": \"HTTP 422: {\\\"detail\\\": {\\\"message\\\": \\\"No file could be parsed\\\", \\\"errors\\\": [\\\"cfn_alias_bomb.yaml: template rejected (more than 100000 YAML nodes after alias expansion)\\\"]}}\", \"status\": 422, \"seconds\": 0.02, \"max_rss_mb\": 75}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M24",
+    "area": "input",
+    "test": "1.2 MB .tf file (over 1 MB limit)",
+    "expected": "413 without heavy work",
+    "observed": "{\"summary\": \"HTTP 413: {\\\"detail\\\": \\\"huge.tf exceeds the 1000000 byte upload limit\\\"}\", \"status\": 413, \"seconds\": 0.02, \"max_rss_mb\": 79}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "M25",
+    "area": "input",
+    "test": "~950 KB .tf with 6442 open-SSH security groups (just under limit)",
+    "expected": "201 within a few seconds",
+    "observed": "{\"summary\": \"HTTP 201, resources=6442, findings=12884, score=100/F, rules=['GA-NET-001', 'GA-TAG-001'], errors=[]\", \"status\": 201, \"seconds\": 35.38, \"max_rss_mb\": 300}",
+    "status": "FAIL",
+    "severity": "Medium"
+  },
+  {
+    "id": "C01",
+    "area": "cloudformation",
+    "test": "Parameters-only template (no Resources)",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"cfn_parameters_only.yaml: not a CloudFormation template (missing 'Resources' map)\"]}}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "C02",
+    "area": "cloudformation",
+    "test": "Resources is a list, not a map",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"cfn_resources_not_map.yaml: not a CloudFormation template (missing 'Resources' map)\"]}}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "C03",
+    "area": "cloudformation",
+    "test": "YAML anchors/aliases reuse an open SSH ingress",
+    "expected": "GA-NET-001 is reported",
+    "observed": "HTTP 201, resources=1, findings=3, score=57/D, rules=['GA-NET-001', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "C04",
+    "area": "cloudformation",
+    "test": "SSH/public ACL hidden behind !Ref and !Sub parameters",
+    "expected": "cannot be resolved statically; ideally reported as unknown, not silently clean",
+    "observed": "HTTP 201, resources=2, findings=5, score=27/C, rules=['GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "NOTE",
+    "severity": "Low"
+  },
+  {
+    "id": "C05",
+    "area": "cloudformation",
+    "test": "open SSH / public ACL inside Fn::If branches",
+    "expected": "worst-case branch evaluated or reported as unknown",
+    "observed": "HTTP 201, resources=2, findings=7, score=67/F, rules=['GA-NET-001', 'GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": "Medium"
+  },
+  {
+    "id": "C06",
+    "area": "cloudformation",
+    "test": "JSON template with long-form Fn::If / Fn::Sub",
+    "expected": "worst-case branch evaluated or reported as unknown",
+    "observed": "HTTP 201, resources=2, findings=6, score=51/D, rules=['GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": "Medium"
+  },
+  {
+    "id": "C07",
+    "area": "cloudformation",
+    "test": "CloudFormation JSON saved as .template",
+    "expected": "GA-NET-001 is reported",
+    "observed": "HTTP 201, resources=1, findings=2, score=36/D, rules=['GA-NET-001', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "C08",
+    "area": "cloudformation",
+    "test": "CloudFormation YAML saved as .yml",
+    "expected": "GA-NET-001 is reported",
+    "observed": "HTTP 201, resources=2, findings=2, score=36/D, rules=['GA-NET-001', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "T01",
+    "area": "terraform",
+    "test": "open SSH CIDR, public ACL, public RDS hidden behind variables",
+    "expected": "values from variables cannot be resolved statically; ideally flagged as unknown",
+    "observed": "HTTP 201, resources=3, findings=7, score=47/D, rules=['GA-DATA-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "NOTE",
+    "severity": "Medium"
+  },
+  {
+    "id": "T02",
+    "area": "terraform",
+    "test": "dynamic \"ingress\" block opening 22 and 3389 to 0.0.0.0/0",
+    "expected": "GA-NET-001 reported",
+    "observed": "HTTP 201, resources=1, findings=3, score=51/D, rules=['GA-NET-001', 'GA-NET-002', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": "High"
+  },
+  {
+    "id": "T03",
+    "area": "terraform",
+    "test": "resources created through module blocks",
+    "expected": "module contents live in other files; a directory scan should include them",
+    "observed": "HTTP 201, resources=0, findings=0, score=0/A, rules=[], errors=[]",
+    "status": "NOTE",
+    "severity": "Low"
+  },
+  {
+    "id": "T04",
+    "area": "terraform",
+    "test": "for_each security groups with open SSH",
+    "expected": "GA-NET-001 is reported",
+    "observed": "HTTP 201, resources=2, findings=7, score=67/F, rules=['GA-NET-001', 'GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "T05",
+    "area": "terraform",
+    "test": "count resource with public-read ACL",
+    "expected": "GA-S3-001 is reported",
+    "observed": "HTTP 201, resources=2, findings=7, score=67/F, rules=['GA-NET-001', 'GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "T06",
+    "area": "terraform",
+    "test": "heredoc IAM policy with Action/Resource * and comments",
+    "expected": "GA-IAM-001 is reported",
+    "observed": "HTTP 201, resources=2, findings=6, score=66/F, rules=['GA-IAM-001', 'GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "T07",
+    "area": "terraform",
+    "test": "public-read bucket after comments",
+    "expected": "GA-S3-001 is reported",
+    "observed": "HTTP 201, resources=2, findings=6, score=66/F, rules=['GA-IAM-001', 'GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "T08",
+    "area": "terraform",
+    "test": "ACL \"Public-Read\" (wrong case)",
+    "expected": "GA-S3-001 is reported",
+    "observed": "HTTP 201, resources=3, findings=8, score=65/D, rules=['GA-DATA-001', 'GA-DATA-002', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "FAIL",
+    "severity": "Low"
+  },
+  {
+    "id": "T09",
+    "area": "terraform",
+    "test": "SSH open with string ports \"22\" and CIDR \" 0.0.0.0/0 \"",
+    "expected": "GA-NET-001 is reported",
+    "observed": "HTTP 201, resources=3, findings=8, score=65/D, rules=['GA-DATA-001', 'GA-DATA-002', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "FAIL",
+    "severity": "Medium"
+  },
+  {
+    "id": "T10",
+    "area": "terraform",
+    "test": "publicly_accessible = \"TRUE\" (string)",
+    "expected": "GA-DATA-002 is reported",
+    "observed": "HTTP 201, resources=3, findings=8, score=65/D, rules=['GA-DATA-001', 'GA-DATA-002', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "B01",
+    "area": "bypass",
+    "test": "S3 bucket policy Principal = \"*\"",
+    "expected": "GA-S3-001 is reported",
+    "observed": "HTTP 201, resources=2, findings=5, score=49/D, rules=['GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "B02",
+    "area": "bypass",
+    "test": "CloudFormation bucket policy Principal: {AWS: \"*\"}",
+    "expected": "GA-S3-001 is reported",
+    "observed": "HTTP 201, resources=2, findings=5, score=49/D, rules=['GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "B03",
+    "area": "bypass",
+    "test": "Public Access Block partially disabled (policy flags false)",
+    "expected": "GA-S3-001 is reported",
+    "observed": "HTTP 201, resources=2, findings=5, score=49/D, rules=['GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "B04",
+    "area": "bypass",
+    "test": "aws_s3_bucket_acl granting READ to the AllUsers group",
+    "expected": "GA-S3-001 is reported",
+    "observed": "HTTP 201, resources=2, findings=5, score=49/D, rules=['GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "B05",
+    "area": "bypass",
+    "test": "CloudFormation AccessControl: PublicReadWrite",
+    "expected": "GA-S3-001 is reported",
+    "observed": "HTTP 201, resources=1, findings=5, score=49/D, rules=['GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "B06",
+    "area": "bypass",
+    "test": "SSH open to IPv6 ::/0",
+    "expected": "GA-NET-001 is reported",
+    "observed": "HTTP 201, resources=1, findings=2, score=36/D, rules=['GA-NET-001', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "B07",
+    "area": "bypass",
+    "test": "port ranges 0-65535 and 20-25 open to 0.0.0.0/0 include SSH",
+    "expected": "GA-NET-001 is reported",
+    "observed": "HTTP 201, resources=1, findings=5, score=75/F, rules=['GA-NET-001', 'GA-NET-002', 'GA-NET-003', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "B08",
+    "area": "bypass",
+    "test": "TCP 0-65535 open to 0.0.0.0/0 (all ports, protocol tcp not -1)",
+    "expected": "GA-NET-002 'all ports open' reported",
+    "observed": "HTTP 201, resources=1, findings=5, score=75/F, rules=['GA-NET-001', 'GA-NET-002', 'GA-NET-003', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": "High"
+  },
+  {
+    "id": "B09",
+    "area": "bypass",
+    "test": "protocol \"-1\" (all traffic) from 0.0.0.0/0 includes SSH",
+    "expected": "GA-NET-001 is reported",
+    "observed": "HTTP 201, resources=1, findings=4, score=63/D, rules=['GA-NET-001', 'GA-NET-002', 'GA-NET-003', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "B10",
+    "area": "bypass",
+    "test": "protocol \"-1\" from 0.0.0.0/0 reported as all ports open",
+    "expected": "GA-NET-002 reported",
+    "observed": "HTTP 201, resources=1, findings=4, score=63/D, rules=['GA-NET-001', 'GA-NET-002', 'GA-NET-003', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": "High"
+  },
+  {
+    "id": "B11",
+    "area": "bypass",
+    "test": "open SSH in aws_security_group_rule and ingress_rule (::/0)",
+    "expected": "GA-NET-001 is reported",
+    "observed": "HTTP 201, resources=3, findings=3, score=57/D, rules=['GA-NET-001', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "B12",
+    "area": "bypass",
+    "test": "CloudFormation AWS::EC2::SecurityGroupIngress with CidrIpv6 ::/0 on 22",
+    "expected": "GA-NET-001 is reported",
+    "observed": "HTTP 201, resources=2, findings=2, score=36/D, rules=['GA-NET-001', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "B13",
+    "area": "bypass",
+    "test": "SSH ingress that only references a prefix list",
+    "expected": "prefix list contents unknown; no crash",
+    "observed": "HTTP 201, resources=1, findings=1, score=4/A, rules=['GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "B14",
+    "area": "bypass",
+    "test": "secret hidden via base64decode() and inside user_data heredoc",
+    "expected": "GA-SEC-001 reported (heuristic)",
+    "observed": "HTTP 201, resources=2, findings=3, score=30/C, rules=['GA-DATA-001', 'GA-TAG-001'], errors=[]",
+    "status": "NOTE",
+    "severity": "Low"
+  },
+  {
+    "id": "B15",
+    "area": "dashboard",
+    "test": "XSS payload in a resource attribute shown in findings",
+    "expected": "escaped in HTML",
+    "observed": "HTTP 201, resources=1, findings=4, score=24/B, rules=['GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]; raw payload in page: False",
+    "status": "PASS",
+    "severity": "Medium"
+  },
+  {
+    "id": "B16",
+    "area": "dashboard",
+    "test": "XSS payload in a resource name",
+    "expected": "escaped in HTML",
+    "observed": "HTTP 201, resources=1, findings=5, score=49/D, rules=['GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]; raw payload in page: False",
+    "status": "PASS",
+    "severity": "Medium"
+  },
+  {
+    "id": "A01",
+    "area": "api",
+    "test": "GET /api/v1/scans without key (key configured)",
+    "expected": "HTTP in [401]",
+    "observed": "HTTP 401: {\"detail\": \"Invalid or missing API key\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A02",
+    "area": "api",
+    "test": "GET /api/v1/rules with wrong key",
+    "expected": "HTTP in [401]",
+    "observed": "HTTP 401: {\"detail\": \"Invalid or missing API key\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A03",
+    "area": "api",
+    "test": "key passed as query parameter instead of header",
+    "expected": "HTTP in [401]",
+    "observed": "HTTP 401: {\"detail\": \"Invalid or missing API key\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A04",
+    "area": "api",
+    "test": "dashboard upload with wrong key while key configured",
+    "expected": "HTTP in [400]",
+    "observed": "HTTP 400, content-type=text/html; charset=utf-8",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A05",
+    "area": "api",
+    "test": "GET /dashboard without key while key configured",
+    "expected": "design choice: dashboard is a local read-only UI (documented in README)",
+    "observed": "HTTP 200",
+    "status": "NOTE",
+    "severity": ""
+  },
+  {
+    "id": "A06",
+    "area": "api",
+    "test": "GET /api/v1/scans/abc",
+    "expected": "HTTP in [404, 422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"int_parsing\", \"loc\": [\"path\", \"scan_id\"], \"msg\": \"Input should be a valid integer, unable to parse string as an integer\", \"input\": \"abc\"}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A07",
+    "area": "api",
+    "test": "GET /api/v1/scans/-1",
+    "expected": "HTTP in [404, 422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"greater_than_equal\", \"loc\": [\"path\", \"scan_id\"], \"msg\": \"Input should be greater than or equal to 1\", \"input\": \"-1\", \"ctx\": {\"ge\": 1}}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A08",
+    "area": "api",
+    "test": "GET /api/v1/scans/1%20OR%201=1",
+    "expected": "HTTP in [404, 422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"int_parsing\", \"loc\": [\"path\", \"scan_id\"], \"msg\": \"Input should be a valid integer, unable to parse string as an integer\", \"input\": \"1 OR 1=1\"}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A09",
+    "area": "api",
+    "test": "GET /api/v1/scans/1;DROP%20TABLE%20scans",
+    "expected": "HTTP in [404, 422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"int_parsing\", \"loc\": [\"path\", \"scan_id\"], \"msg\": \"Input should be a valid integer, unable to parse string as an integer\", \"input\": \"1;DROP TABLE scans\"}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A10",
+    "area": "api",
+    "test": "GET /api/v1/scans/99999999999999999999999",
+    "expected": "HTTP in [404, 422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"less_than_equal\", \"loc\": [\"path\", \"scan_id\"], \"msg\": \"Input should be less than or equal to 9223372036854775807\", \"input\": \"99999999999999999999999\", \"ctx\": {\"le\": 9223372036854775807}}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A11",
+    "area": "api",
+    "test": "GET /api/v1/scans/1.5",
+    "expected": "HTTP in [404, 422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"int_parsing\", \"loc\": [\"path\", \"scan_id\"], \"msg\": \"Input should be a valid integer, unable to parse string as an integer\", \"input\": \"1.5\"}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A12",
+    "area": "api",
+    "test": "GET /api/v1/scans/0",
+    "expected": "HTTP in [404, 422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"greater_than_equal\", \"loc\": [\"path\", \"scan_id\"], \"msg\": \"Input should be greater than or equal to 1\", \"input\": \"0\", \"ctx\": {\"ge\": 1}}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A13",
+    "area": "api",
+    "test": "GET /api/v1/scans?limit=-5",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"greater_than_equal\", \"loc\": [\"query\", \"limit\"], \"msg\": \"Input should be greater than or equal to 1\", \"input\": \"-5\", \"ctx\": {\"ge\": 1}}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A14",
+    "area": "api",
+    "test": "GET /api/v1/scans?limit=100000",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"less_than_equal\", \"loc\": [\"query\", \"limit\"], \"msg\": \"Input should be less than or equal to 200\", \"input\": \"100000\", \"ctx\": {\"le\": 200}}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A15",
+    "area": "api",
+    "test": "GET /api/v1/scans?offset=abc",
+    "expected": "HTTP in [422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"int_parsing\", \"loc\": [\"query\", \"offset\"], \"msg\": \"Input should be a valid integer, unable to parse string as an integer\", \"input\": \"abc\"}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A16",
+    "area": "api",
+    "test": "GET /api/v1/scans after injection-ish ids (table intact)",
+    "expected": "HTTP in [200]",
+    "observed": "HTTP 200: [{\"id\": 19, \"name\": \"xss2.tf\", \"created_at\": \"2026-12-16T12:58:00.240357\", \"risk_score\": 49, \"grade\": \"D\", \"resource_count\": 1, \"finding_count\": 5, \"severity_counts\": {\"CRITICAL\": 1, \"HIGH\": 0, \"MEDIUM\": 1, \"LOW\": 3}}, {",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A17",
+    "area": "api",
+    "test": "PUT /api/v1/scans (wrong method)",
+    "expected": "HTTP in [405]",
+    "observed": "HTTP 405: {\"detail\": \"Method Not Allowed\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A18",
+    "area": "api",
+    "test": "DELETE /api/v1/scans/1 (wrong method)",
+    "expected": "HTTP in [405]",
+    "observed": "HTTP 405: {\"detail\": \"Method Not Allowed\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A19",
+    "area": "api",
+    "test": "POST /health (wrong method)",
+    "expected": "HTTP in [405]",
+    "observed": "HTTP 405: {\"detail\": \"Method Not Allowed\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A20",
+    "area": "api",
+    "test": "GET explain for missing scan/finding",
+    "expected": "HTTP in [404]",
+    "observed": "HTTP 404: {\"detail\": \"Finding 1 not found\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "A21",
+    "area": "api",
+    "test": "5 scans with rate limit 3/min",
+    "expected": "[201, 201, 201, 429, 429]",
+    "observed": "[201, 201, 201, 429, 429]",
+    "status": "PASS",
+    "severity": "Low"
+  },
+  {
+    "id": "A22",
+    "area": "api",
+    "test": "rate limit after rotating X-Forwarded-For",
+    "expected": "still limited (header not trusted)",
+    "observed": "[429, 429, 429]",
+    "status": "PASS",
+    "severity": "Low"
+  },
+  {
+    "id": "A23",
+    "area": "api",
+    "test": "path traversal segments in URL",
+    "expected": "404",
+    "observed": "HTTP 404",
+    "status": "PASS",
+    "severity": "Low"
+  },
+  {
+    "id": "D01",
+    "area": "dashboard",
+    "test": "GET /dashboard/scans/999999",
+    "expected": "HTTP in [404]",
+    "observed": "HTTP 404, content-type=text/html; charset=utf-8",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "D02",
+    "area": "dashboard",
+    "test": "GET /dashboard/scans/abc",
+    "expected": "HTTP in [404, 422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"int_parsing\", \"loc\": [\"path\", \"scan_id\"], \"msg\": \"Input should be a valid integer, unable to parse string as an integer\", \"input\": \"abc\"}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "D03",
+    "area": "dashboard",
+    "test": "GET /dashboard/scans/-1",
+    "expected": "HTTP in [404, 422]",
+    "observed": "HTTP 422: {\"detail\": [{\"type\": \"greater_than_equal\", \"loc\": [\"path\", \"scan_id\"], \"msg\": \"Input should be greater than or equal to 1\", \"input\": \"-1\", \"ctx\": {\"ge\": 1}}]}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "D04",
+    "area": "dashboard",
+    "test": "dashboard upload with no file",
+    "expected": "HTTP in [400, 422]",
+    "observed": "HTTP 400, content-type=text/html; charset=utf-8",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "D05",
+    "area": "dashboard",
+    "test": "GET on the POST-only upload route",
+    "expected": "HTTP in [405]",
+    "observed": "HTTP 405: {\"detail\": \"Method Not Allowed\"}",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "D06",
+    "area": "dashboard",
+    "test": "GET / redirects to dashboard",
+    "expected": "redirect",
+    "observed": "HTTP 307 -> /dashboard",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "S01",
+    "area": "scoring",
+    "test": "score bounded 0..100 and monotonic for 0..499 points",
+    "expected": "monotonic, within bounds",
+    "observed": "min=0 max=100 monotonic=True",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "S02",
+    "area": "scoring",
+    "test": "single CRITICAL finding",
+    "expected": "grade D or worse",
+    "observed": "score=33 grade=D",
+    "status": "PASS",
+    "severity": "Medium"
+  },
+  {
+    "id": "S03",
+    "area": "scoring",
+    "test": "11 LOW findings (11 points)",
+    "expected": "grade B",
+    "observed": "score=36 grade=C",
+    "status": "NOTE",
+    "severity": ""
+  },
+  {
+    "id": "S04",
+    "area": "scoring",
+    "test": "500 CRITICAL findings",
+    "expected": "score 100, grade F",
+    "observed": "score=100 grade=F",
+    "status": "PASS",
+    "severity": ""
+  },
+  {
+    "id": "S05",
+    "area": "scoring",
+    "test": "secure sample end to end",
+    "expected": "0 / A",
+    "observed": "0 / A",
+    "status": "PASS",
+    "severity": ""
+  }
+]

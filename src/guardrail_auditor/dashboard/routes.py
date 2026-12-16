@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, status
+from fastapi import Path as PathParam
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
@@ -18,6 +19,7 @@ from guardrail_auditor.db.models import ScanRecord
 from guardrail_auditor.db.session import get_session
 from guardrail_auditor.rules import Severity, all_rules
 from guardrail_auditor.services import ScanInputError, UploadedFile, run_scan
+from guardrail_auditor.uploads import MAX_DB_ID, TooManyFilesError, read_form
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 router = APIRouter(include_in_schema=False)
@@ -62,7 +64,9 @@ def dashboard(request: Request, session: SessionDep) -> Response:
 
 
 @router.get("/dashboard/scans/{scan_id}", response_class=HTMLResponse)
-def dashboard_scan(scan_id: int, request: Request, session: SessionDep) -> Response:
+def dashboard_scan(
+    scan_id: Annotated[int, PathParam(ge=1, le=MAX_DB_ID)], request: Request, session: SessionDep
+) -> Response:
     record = session.get(ScanRecord, scan_id)
     if record is None:
         ctx = _context(request, session, None, error=f"Scan {scan_id} not found")
@@ -73,7 +77,11 @@ def dashboard_scan(scan_id: int, request: Request, session: SessionDep) -> Respo
 @router.post("/dashboard/upload", response_model=None)
 async def dashboard_upload(request: Request, session: SessionDep) -> Response:
     settings: Settings = request.app.state.settings
-    form = await request.form(max_files=settings.max_files)
+    try:
+        form = await read_form(request, settings.max_files)
+    except TooManyFilesError as exc:
+        ctx = _context(request, session, None, error=str(exc))
+        return templates.TemplateResponse(request, "dashboard.html", ctx, status_code=400)
     provided = form.get("api_key")
     error: str | None = None
     uploads: list[UploadedFile] = []
