@@ -253,6 +253,22 @@ These fields are additions only: `verified` and `dropped_resources` on each file
 `unverified_files` and `provisional` on the scan detail. With the LLM off, every file is
 deterministic and verified, `provisional` is false, and scores are unchanged.
 
+#### Provenance of resources and findings
+
+The deterministic rules score every resource the same way, whatever produced it. The LLM only
+supplies resources for files the deterministic parser cannot read. To make that visible, each
+`Resource` has `extracted_by` (`"deterministic"` or `"llm"`, default `"deterministic"`), set to
+`"llm"` in `parsers/llm_output.py`. `rules.evaluate()` copies it to `Finding.source`, which is
+stored in a new `findings.source` column and returned on every finding in the API. Each scan also
+stores `llm_resource_count`, the number of resources the LLM extracted, returned in the scan
+detail (`GET /api/v1/scans/{id}`). Provenance never changes the score or grade; a test compares
+the same resources marked deterministic and marked llm.
+
+The dashboard puts an "LLM-extracted" badge on findings whose source is `llm`, and shows a summary
+line above the findings table with the LLM-extracted resource count. Because there are no
+migrations yet, an existing `data/guardrail.db` created before this change lacks the new columns
+and must be deleted; it is recreated on the next start.
+
 Adding a rule is one decorated function: `@register(id=..., severity=..., resource_types=...)`
 returning a list of messages. Tests require each rule to have a failing and a passing fixture.
 

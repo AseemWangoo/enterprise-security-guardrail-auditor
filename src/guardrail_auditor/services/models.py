@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from guardrail_auditor.parsers import Resource
+from guardrail_auditor.parsers.models import ExtractedBy, Resource
 from guardrail_auditor.rules import Finding
 from guardrail_auditor.scoring import RiskScore
 
@@ -38,6 +38,7 @@ class Analysis:
     files: list[dict[str, Any]]
     errors: list[str]
     unverified_files: int = 0
+    llm_resource_count: int = 0
 
     @property
     def provisional(self) -> bool:
@@ -72,6 +73,7 @@ class FindingView:
     message: str
     remediation: str
     frameworks: list[str]
+    source: ExtractedBy = "deterministic"
 
 
 @dataclass(frozen=True)
@@ -93,6 +95,7 @@ class ScanDetailView(ScanSummaryView):
     errors: list[str]
     findings: list[FindingView]
     unverified_files: int = 0
+    llm_resource_count: int = 0
 
     @property
     def provisional(self) -> bool:

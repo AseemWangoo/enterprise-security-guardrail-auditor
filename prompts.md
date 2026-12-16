@@ -494,14 +494,52 @@ lets go for it
 - After: 232 passed, branch coverage 96.78%; breaking tests 87 PASS, 0 FAIL, 6 NOTE, with the same observations apart from timings and timestamps; ruff and mypy strict clean; sample scores unchanged with the LLM off.
 - Commit: local on branch `llm`, not pushed.
 
+## Follow-up: provenance of LLM-extracted resources
+
+### Entry 21 | Phase LLM | Elapsed 9:23
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+the deterministic rules score all resources. LLM output only supplies resources
+for files the deterministic parser cannot read. Make that provenance visible.
+
+Tasks:
+1. Add extracted_by ("deterministic" | "llm", default "deterministic") to Resource.
+   Set "llm" in parsers/llm_output.py.
+2. Add source to Finding, set in rules.evaluate() from resource.extracted_by.
+3. Persist source on FindingRecord (new column), map it in the repository, expose it
+   in FindingView and the API schema.
+4. Add llm_resource_count to Analysis and the scan summary.
+5. Dashboard: an "LLM-extracted" badge on those findings, and a summary line above the
+   findings table with the count.
+6. Score and grade must not change because of provenance. Add a test that proves it.
+7. Tests: deterministic scans are unchanged apart from the new source field; LLM-routed
+   findings carry source="llm"; the schema change works on a fresh database.
+8. Note in the reply that existing data/guardrail.db must be deleted (no migrations yet).
+~~~
+
+- Purpose: Make visible, on branch `llm`, which parser extracted each resource and each finding, without changing scoring.
+- Baseline before changes: 232 passed, branch coverage 96.77%; breaking tests 87 PASS, 0 FAIL, 6 NOTE; ruff and mypy strict clean; samples insecure.tf 99/F, insecure_cfn.yaml 98/F, secure.tf 0/A, secure_cfn.yaml 0/A.
+- Result/Fixes:
+  - `Resource.extracted_by` (Literal, default "deterministic", still frozen), set to "llm" in `parsers/llm_output.py`. `Finding.source` (Literal, default "deterministic") set in `rules.evaluate()` from `resource.extracted_by`.
+  - New `findings.source` column (default "deterministic"), mapped in the repository to `FindingView.source` and exposed as `source` in the API finding schema. CLI JSON findings now include `source` too.
+  - `Analysis.llm_resource_count`, stored in a new `scans.llm_resource_count` column and returned on the scan detail (`ScanDetailView`, API `ScanDetail`). The scan list summary does not carry it, because `ScanDetailView` inherits `ScanSummaryView` and a defaulted field on the parent breaks the subclass.
+  - Dashboard: an "LLM-extracted" badge on findings with source `llm`, and a summary line above the findings table with the LLM-extracted resource count.
+  - Tests: new `tests/test_provenance.py` (9 tests), including score/grade equality for the same resources marked deterministic vs llm, deterministic scans reporting source "deterministic", LLM-routed findings with source "llm" and the dashboard badge, and a fresh temp SQLite database (create tables, scan, read source back).
+  - README: added "Provenance of resources and findings", including that an existing `data/guardrail.db` must be deleted.
+- After: 241 passed, branch coverage 96.79%; breaking tests 87 PASS, 0 FAIL, 6 NOTE, with the same observations apart from timings and timestamps; ruff and mypy strict clean; sample scores unchanged with the LLM off.
+- Note: the existing `data/guardrail.db` lacks the new columns (opening it fails with "no such column: scans.llm_resource_count", checked on a copy) and must be deleted; it was not deleted.
+- Commit: local on branch `llm`, not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 20 (entry 1 is the exact required kickoff prompt)
-- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off) and the Entry 20 LLM guardrails (LLM off)
-- Tests: 232 passed; branch coverage 96.8% (gate 80%)
+- Total prompts so far: 21 (entry 1 is the exact required kickoff prompt)
+- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off) and the Entry 20 LLM guardrails (LLM off) and the Entry 21 provenance fields (LLM off)
+- Tests: 241 passed; branch coverage 96.8% (gate 80%)
 - Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py; Entry 19 adds adapters/ (LLM client) wired only in main.py
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 9:05
+Elapsed Time: 9:23

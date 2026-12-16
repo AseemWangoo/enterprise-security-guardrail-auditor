@@ -41,6 +41,8 @@
       padding:8px 14px; border-radius:8px; cursor:pointer; }
     .unverified { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11px;
       font-weight:700; color:#1c1917; background:#f59e0b; margin-left:4px; }
+    .llm-extracted { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11px;
+      font-weight:700; color:#fff; background:#7c3aed; margin-left:4px; }
     .provisional { background:#451a03; border:1px solid #b45309; color:#fde68a; padding:10px 14px;
       border-radius:8px; margin-top:12px; font-size:13px; }
     input[type=password] { background:#0b1222; color:var(--text); border:1px solid var(--line);
@@ -108,6 +110,8 @@
 
   <section class="card">
     <h2>Findings ({{ scan.finding_count }})</h2>
+    {% set llm_findings = scan.findings | selectattr('source', 'equalto', 'llm') | list %}
+    <p class="llm-summary" id="llm-resource-summary">LLM-extracted resources: <b>{{ scan.llm_resource_count }}</b> of {{ scan.resource_count }}{% if scan.llm_resource_count %} ({{ llm_findings | length }} finding{{ '' if llm_findings | length == 1 else 's' }} from LLM-extracted resources){% endif %}. The same deterministic rules score every resource, whatever its source.</p>
     {% if scan.errors %}<p class="error">Parse errors: {{ scan.errors | join('; ') }}</p>{% endif %}
     {% if scan.files %}<p class="files">Files: {% for f in scan.files %}{{ f.filename }} ({{ f.format or 'unparsed' }}, {{ f.resource_count }} resources, route: {{ f.route or 'deterministic' }}{% if f.route_reason %} / {{ f.route_reason }}{% endif %}){% if f.route == 'llm' %} <span class="unverified">Unverified (LLM)</span>{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
     {% if scan.findings %}
@@ -118,7 +122,7 @@
         <tr>
           <td><span class="sev {{ f.severity }}">{{ f.severity }}</span></td>
           <td><code>{{ f.rule_id }}</code><br>{{ f.title }}</td>
-          <td><code>{{ f.resource_type }}.{{ f.resource_name }}</code></td>
+          <td><code>{{ f.resource_type }}.{{ f.resource_name }}</code>{% if f.source == 'llm' %} <span class="llm-extracted">LLM-extracted</span>{% endif %}</td>
           <td>{{ f.source_file }}{% if f.line %}:{{ f.line }}{% endif %}</td>
           <td>{{ f.message }}</td>
           <td class="muted">{{ f.remediation }}<br><small>{{ f.frameworks | join(' · ') }}</small></td>

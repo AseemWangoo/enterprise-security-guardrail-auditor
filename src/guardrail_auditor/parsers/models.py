@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 SourceFormat = Literal["terraform", "cloudformation"]
+ExtractedBy = Literal["deterministic", "llm"]
 
 
 class ParseError(ValueError):
@@ -22,6 +23,8 @@ class Resource:
     source_format: SourceFormat
     properties: dict[str, Any] = field(default_factory=dict)
     line: int | None = None
+    # Which parser produced the resource: the deterministic parsers, or the LLM path.
+    extracted_by: ExtractedBy = "deterministic"
 
     @property
     def address(self) -> str:

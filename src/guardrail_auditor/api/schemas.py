@@ -24,6 +24,10 @@ class FindingOut(BaseModel):
     message: str
     remediation: str
     frameworks: list[str]
+    source: str = Field(
+        default="deterministic",
+        description='Which parser extracted the resource: "deterministic" or "llm"',
+    )
 
 
 class FileSummary(BaseModel):
@@ -65,6 +69,10 @@ class ScanDetail(ScanSummary):
     findings: list[FindingOut]
     unverified_files: int = Field(
         default=0, description="Files whose resources came from the LLM (unverified)"
+    )
+    llm_resource_count: int = Field(
+        default=0,
+        description="Resources extracted by the LLM (provenance only; scoring is unchanged)",
     )
     provisional: bool = Field(
         default=False,
@@ -120,6 +128,7 @@ def to_detail(record: ScanDetailView) -> ScanDetail:
         risk_points=record.risk_points,
         files=[file_summary(f) for f in record.files],
         unverified_files=record.unverified_files,
+        llm_resource_count=record.llm_resource_count,
         provisional=record.provisional,
         errors=record.errors,
         findings=[FindingOut.model_validate(f) for f in record.findings],

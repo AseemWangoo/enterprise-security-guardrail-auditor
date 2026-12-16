@@ -32,6 +32,7 @@ class ScanRecord(Base):
     severity_counts: Mapped[dict[str, int]] = mapped_column(JSON)
     files: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
     errors: Mapped[list[str]] = mapped_column(JSON)
+    llm_resource_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     findings: Mapped[list[FindingRecord]] = relationship(
         back_populates="scan", cascade="all, delete-orphan", order_by="FindingRecord.id"
@@ -53,5 +54,9 @@ class FindingRecord(Base):
     message: Mapped[str] = mapped_column(Text)
     remediation: Mapped[str] = mapped_column(Text)
     frameworks: Mapped[list[str]] = mapped_column(JSON)
+    # "deterministic" or "llm": which parser extracted the resource behind this finding.
+    source: Mapped[str] = mapped_column(
+        String(16), default="deterministic", server_default="deterministic"
+    )
 
     scan: Mapped[ScanRecord] = relationship(back_populates="findings")

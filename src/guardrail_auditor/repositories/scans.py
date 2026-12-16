@@ -37,6 +37,7 @@ def _finding_view(record: FindingRecord) -> FindingView:
         message=record.message,
         remediation=record.remediation,
         frameworks=list(record.frameworks),
+        source="llm" if record.source == "llm" else "deterministic",
     )
 
 
@@ -68,6 +69,7 @@ def _detail_view(record: ScanRecord) -> ScanDetailView:
         errors=record.errors,
         findings=[_finding_view(f) for f in record.findings],
         unverified_files=count_unverified(record.files),
+        llm_resource_count=record.llm_resource_count or 0,
     )
 
 
@@ -87,6 +89,7 @@ class SqlScanRepository:
             severity_counts=analysis.risk.counts,
             files=analysis.files,
             errors=analysis.errors,
+            llm_resource_count=analysis.llm_resource_count,
             findings=[
                 FindingRecord(
                     rule_id=f.rule_id,
@@ -99,6 +102,7 @@ class SqlScanRepository:
                     message=f.message,
                     remediation=f.remediation,
                     frameworks=list(f.frameworks),
+                    source=f.source,
                 )
                 for f in analysis.findings
             ],

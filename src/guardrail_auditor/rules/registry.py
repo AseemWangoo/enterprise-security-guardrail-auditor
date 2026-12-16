@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from guardrail_auditor.config import DEFAULT_REQUIRED_TAGS
-from guardrail_auditor.parsers.models import Resource
+from guardrail_auditor.parsers.models import ExtractedBy, Resource
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +76,8 @@ class Finding:
     message: str
     remediation: str
     frameworks: tuple[str, ...]
+    # Provenance of the resource this finding is about (never affects score or grade).
+    source: ExtractedBy = "deterministic"
 
 
 _REGISTRY: dict[str, Rule] = {}
@@ -147,6 +149,7 @@ def evaluate(
                         message=message,
                         remediation=rule.remediation,
                         frameworks=rule.frameworks,
+                        source=resource.extracted_by,
                     )
                 )
     findings.sort(

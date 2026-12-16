@@ -79,7 +79,16 @@ def analyse_uploads(
         raise ScanInputError(errors)
     findings = evaluate(resources, required_tags)
     unverified = count_unverified(summaries)
-    return Analysis(resources, findings, score_findings(findings), summaries, errors, unverified)
+    llm_resources = sum(1 for r in resources if r.extracted_by == "llm")
+    return Analysis(
+        resources,
+        findings,
+        score_findings(findings),
+        summaries,
+        errors,
+        unverified,
+        llm_resources,
+    )
 
 
 def analyse_paths(

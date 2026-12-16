@@ -77,6 +77,7 @@ def resources_from_llm_json(text: str, filename: str) -> list[LLMResource]:
                     source_file=filename,
                     source_format=fmt,
                     properties=props,
+                    extracted_by="llm",
                 ),
                 evidence,
             )
