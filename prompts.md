@@ -621,9 +621,28 @@ proceed for building
 - After: 260 passed, branch coverage 96.93%; breaking tests 87 PASS, 0 FAIL, 6 NOTE; ruff and mypy strict clean; sample scores unchanged with the LLM off; `git check-ignore .env` confirms `.env` is ignored.
 - Commit: local on branch `llm`, with entries 23 and 24; not pushed.
 
+## Follow-up: update the deck and stale numbers
+
+### Entry 25 | Phase Docs | Elapsed 10:12
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+docs/ (vscode-webview://14s9nn2pibefmf87bsvs7kn8cm1ds43tkfqftbuu3rte593b0jmo/docs/deck.md)deck.md says 93 tests and about 96% coverage. The current run is 253 tests and 96.89%. The deck also omits the LLM router, the evidence checks, provenance and the schema upgrade.. fix it
+~~~
+
+- Purpose: Bring `docs/deck.md` up to date with the current test numbers and the LLM router, evidence checks, provenance and schema upgrade, and fix stale numbers elsewhere in the docs.
+- Baseline: pytest 260 passed, branch coverage 96.93% (re-run before editing); breaking tests 87 PASS, 0 FAIL, 6 NOTE.
+- Result/Fixes:
+  - `docs/deck.md`: Architecture slide now shows the router step and the layered design (routes -> services -> repository port -> db), the Python pin and settings from `.env`. Added slides "Optional LLM path and the router", "Guardrails on LLM answers", "Provenance" and "Database schema upgrades at startup". "How it was built" now says 260 tests, 96.93% branch coverage and breaking suite 87 PASS / 0 FAIL / 6 NOTE. Added a "Limits" slide with the breaking-suite NOTEs and the fact that the LLM path has not been tested against a real model. Next steps mention an evaluation set for LLM parsing. The deck went from 8 to 13 slides.
+  - `README.md`: the testing section said "93 tests, ~96% branch coverage"; now "260 tests, 96.93% branch coverage".
+  - Marp is not installed and there is no render step in the Makefile or docs, so the deck was not rendered.
+- After: 260 passed, branch coverage 96.93%; breaking tests 87 PASS, 0 FAIL, 6 NOTE; ruff and mypy strict clean.
+- Commit: local on branch `llm`, not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 24 (entry 1 is the exact required kickoff prompt)
+- Total prompts so far: 25 (entry 1 is the exact required kickoff prompt)
 - Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off) and the Entry 20 LLM guardrails (LLM off) and the Entry 21 provenance fields (LLM off) and the Entry 22 schema upgrade (LLM off) and the Entry 24 .env settings (LLM off)
 - Tests: 260 passed; branch coverage 96.9% (gate 80%)
 - Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py; Entry 19 adds adapters/ (LLM client) wired only in main.py
@@ -631,4 +650,4 @@ proceed for building
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 9:47
+Elapsed Time: 10:12

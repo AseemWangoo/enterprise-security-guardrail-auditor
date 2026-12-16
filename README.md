@@ -330,7 +330,7 @@ See `.env.example`. No secrets are stored in the repository.
 ## Testing and quality gates
 
 ~~~bash
-.venv/bin/pytest --cov      # 93 tests, ~96% branch coverage (gate: 80%)
+.venv/bin/pytest --cov      # 260 tests, 96.93% branch coverage (gate: 80%)
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 .venv/bin/mypy              # strict mode
 ~~~
