@@ -640,9 +640,29 @@ docs/ (vscode-webview://14s9nn2pibefmf87bsvs7kn8cm1ds43tkfqftbuu3rte593b0jmo/doc
 - After: 260 passed, branch coverage 96.93%; breaking tests 87 PASS, 0 FAIL, 6 NOTE; ruff and mypy strict clean.
 - Commit: local on branch `llm`, not pushed.
 
+## Follow-up: gap audit against the assessment checklist
+
+### Entry 26 | Phase Audit | Elapsed 10:31
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+here is my tagle profile, 
+
+go through the current codebase and the assessment checklist, let me know whats missing
+~~~
+
+- Purpose: Gap audit only. Compare the current codebase (branch `llm` at ae74dd8) with the challenge brief's final submission checklist and requirements, using the Tagle profile PDF. No code changed.
+- Result: Audit only; no code, docs or tests changed apart from this log. Current state re-checked: pytest 260 passed, branch coverage 96.93%; breaking tests 87 PASS / 0 FAIL / 6 NOTE (the regenerated results files were restored).
+  - Done: Python, API-first, SQLite (free-tier database), Terraform and CloudFormation scanning, public S3 (GA-S3-001), open SSH (GA-NET-001), visual Risk Score dashboard, exact kickoff prompt as Entry 1, CLEANUP_CONFIRMATION.md, README run instructions, CI workflow.
+  - Conflicts: TAG_SUMMARY.md and docs/deck.md say "Navigator with an Architect edge", Autonomy 84. The full Tagle profile (16 Dec 2026) says "The Navigator", Autonomy 95/100; 84 is the appendix self-quiz Autonomy score, and "Architect edge" is not in the profile.
+  - Missing: nothing pushed; the public GitHub repo link is not available and there is no GitHub login on the Mac; `llm` is not merged into main. The deck is Marp Markdown and has not been rendered. The README has no screenshots. Docker has never been built. The Tagle profile or screenshot is not in the repo.
+  - Partial: the elapsed time in prompts.md is wall clock since 15:27 IST, including idle time (4:46 to 9:05 is an overnight gap). The MVP completion time (first MVP commit eb0180a at 15:45 IST, about 0:18) is not stated explicitly. The no-manual-edits and one-AI-tool rules are claimed in the README and prompts.md but not otherwise evidenced. There is no submission channel or due date in the PDFs.
+- Commit: local on branch `llm`, prompts.md only; not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 25 (entry 1 is the exact required kickoff prompt)
+- Total prompts so far: 26 (entry 1 is the exact required kickoff prompt). Entry 26 was a gap audit; no code changed.
 - Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off) and the Entry 20 LLM guardrails (LLM off) and the Entry 21 provenance fields (LLM off) and the Entry 22 schema upgrade (LLM off) and the Entry 24 .env settings (LLM off)
 - Tests: 260 passed; branch coverage 96.9% (gate 80%)
 - Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py; Entry 19 adds adapters/ (LLM client) wired only in main.py
@@ -650,4 +670,4 @@ docs/ (vscode-webview://14s9nn2pibefmf87bsvs7kn8cm1ds43tkfqftbuu3rte593b0jmo/doc
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 10:12
+Elapsed Time: 10:31
