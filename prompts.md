@@ -660,9 +660,28 @@ go through the current codebase and the assessment checklist, let me know whats 
   - Partial: the elapsed time in prompts.md is wall clock since 15:27 IST, including idle time (4:46 to 9:05 is an overnight gap). The MVP completion time (first MVP commit eb0180a at 15:45 IST, about 0:18) is not stated explicitly. The no-manual-edits and one-AI-tool rules are claimed in the README and prompts.md but not otherwise evidenced. There is no submission channel or due date in the PDFs.
 - Commit: local on branch `llm`, prompts.md only; not pushed.
 
+## Follow-up: fix the Tagle summary from the profile PDF
+
+### Entry 27 | Phase Docs | Elapsed 10:37
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~
+use the pdf profile as final judge fr point 2
+~~~
+
+- Purpose: Point 2 of the gap audit was the Tagle "Tag" summary. Use the Tagle profile PDF as the final source and correct the Tag wording and scores.
+- Result:
+  - `TAG_SUMMARY.md` rewritten from the profile PDF: The Navigator; journey stage AI Operator (AI Ready readiness · Operator fluency); profile confidence 95/100; generated December 16, 2026; Growth Mindset 90, Autonomy 95, Competence 90, Relatedness 80, Innovation Readiness 92, average 89; brief strengths, growth edges and suggestions. Removed "Architect edge", the 84 score and the "to confirm / attach screenshot" note. The earlier 15 Dec self-quiz in the appendix is mentioned only as the earlier quiz.
+  - The PDF was checked for personal contact details: no phone, email, address, links or embedded files; it names "aseem wangoo" only. Copied into the repo as `docs/tagle-profile.pdf` (same SHA-256 as the original).
+  - `README.md`: added a "Tagle Tag" line linking `TAG_SUMMARY.md` and `docs/tagle-profile.pdf`.
+  - `docs/deck.md`: "Navigator with an Architect edge" changed to "The Navigator" (AI Operator, profile confidence 95/100).
+  - Entry 26 in this log still quotes the old wording as a record of the audit; it was left unchanged.
+  - No code changed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 26 (entry 1 is the exact required kickoff prompt). Entry 26 was a gap audit; no code changed.
+- Total prompts so far: 27 (entry 1 is the exact required kickoff prompt). Entry 26 was a gap audit; no code changed.
 - Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off) and the Entry 20 LLM guardrails (LLM off) and the Entry 21 provenance fields (LLM off) and the Entry 22 schema upgrade (LLM off) and the Entry 24 .env settings (LLM off)
 - Tests: 260 passed; branch coverage 96.9% (gate 80%)
 - Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py; Entry 19 adds adapters/ (LLM client) wired only in main.py
@@ -670,4 +689,4 @@ go through the current codebase and the assessment checklist, let me know whats 
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 10:31
+Elapsed Time: 10:37

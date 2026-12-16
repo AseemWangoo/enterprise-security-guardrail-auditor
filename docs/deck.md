@@ -132,7 +132,7 @@ Any CRITICAL finding caps the grade at D. Deterministic and explainable.
 - **Quality gates run by the AI:** 260 tests, 96.93% branch coverage, ruff clean, mypy strict
   clean; breaking suite 87 PASS / 0 FAIL / 6 NOTE (93 checks).
 - **Time:** MVP built in well under the 4-6 hour goal (timer started 15:27 IST; see `prompts.md`).
-- Tagle Tag: *Navigator with an Architect edge*.
+- Tagle Tag: *The Navigator* (AI Operator, profile confidence 95/100; see `TAG_SUMMARY.md`).
 
 ---
 

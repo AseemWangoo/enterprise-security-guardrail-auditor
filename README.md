@@ -346,6 +346,8 @@ self-check that the secure samples pass and the insecure sample fails.
   exact required kickoff prompt, with elapsed time per entry.
 - **Timer:** started 2026-12-16 15:27 IST. See `prompts.md` for elapsed time.
 - **No cloud:** everything runs locally (SQLite). See [`CLEANUP_CONFIRMATION.md`](CLEANUP_CONFIRMATION.md).
+- **Tagle Tag:** The Navigator. See [`TAG_SUMMARY.md`](TAG_SUMMARY.md) and the profile
+  [docs/tagle-profile.pdf](docs/tagle-profile.pdf).
 
 ## Limitations and next steps
 
