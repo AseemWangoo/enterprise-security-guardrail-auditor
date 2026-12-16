@@ -679,9 +679,22 @@ use the pdf profile as final judge fr point 2
   - Entry 26 in this log still quotes the old wording as a record of the audit; it was left unchanged.
   - No code changed.
 
+## Follow-up: merge llm into main and make the repository public
+
+### Entry 28 | Phase Release | Elapsed 10:39
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~
+merge llm into main, make the repository as public
+~~~
+
+- Purpose: Merge branch `llm` into `main`, push to GitHub, and make the repository public.
+- Result: This entry was committed on `llm` before the merge, so it is part of the pushed history. The merge, safety check, push and visibility change are done after this commit and are reported to the candidate.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 27 (entry 1 is the exact required kickoff prompt). Entry 26 was a gap audit; no code changed.
+- Total prompts so far: 28 (entry 1 is the exact required kickoff prompt). Entry 26 was a gap audit; no code changed.
 - Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off) and the Entry 20 LLM guardrails (LLM off) and the Entry 21 provenance fields (LLM off) and the Entry 22 schema upgrade (LLM off) and the Entry 24 .env settings (LLM off)
 - Tests: 260 passed; branch coverage 96.9% (gate 80%)
 - Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py; Entry 19 adds adapters/ (LLM client) wired only in main.py
@@ -689,4 +702,4 @@ use the pdf profile as final judge fr point 2
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 10:37
+Elapsed Time: 10:39
