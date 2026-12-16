@@ -1,0 +1,75 @@
+# Intentionally insecure CloudFormation fixture. DO NOT deploy.
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Insecure Guardrail Auditor sample
+Resources:
+  PublicBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: corp-public-logs-cfn
+      AccessControl: PublicRead
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+      Tags:
+        - Key: Name
+          Value: public-logs
+  BastionSG:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Open SSH / RDP / Postgres
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 3389
+          ToPort: 3389
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: bastion
+  AppDB:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceClass: db.t3.micro
+      Engine: postgres
+      MasterUsername: admin
+      MasterUserPassword: HardcodedPassword123!
+      AllocatedStorage: '20'
+      PubliclyAccessible: true
+      StorageEncrypted: false
+      Tags:
+        - Key: Name
+          Value: app-db
+  DataVolume:
+    Type: AWS::EC2::Volume
+    Properties:
+      AvailabilityZone: us-east-1a
+      Size: 40
+      Encrypted: false
+      Tags:
+        - Key: Name
+          Value: data
+  GodPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: god-mode
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: '*'
+            Resource: '*'
+  AuditTrail:
+    Type: AWS::CloudTrail::Trail
+    Properties:
+      IsLogging: false
+      IsMultiRegionTrail: false
+      S3BucketName: !Ref PublicBucket

@@ -1,0 +1,13 @@
+services:
+  auditor:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      GA_API_KEY: "${GA_API_KEY:-}"
+      GA_SEED_DEMO: "true"
+    volumes:
+      - guardrail-data:/app/data
+
+volumes:
+  guardrail-data:

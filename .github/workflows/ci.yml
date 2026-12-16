@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Type check
+        run: mypy
+      - name: Tests with coverage
+        run: pytest --cov --cov-report=term
+      - name: Guardrail self-check (secure samples must pass, insecure must fail)
+        run: |
+          guardrail-auditor scan samples/secure.tf samples/secure_cfn.yaml --fail-on LOW
+          if guardrail-auditor scan samples/insecure.tf --fail-on HIGH; then
+            echo "insecure sample unexpectedly passed" && exit 1
+          fi

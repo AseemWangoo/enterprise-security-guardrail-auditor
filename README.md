@@ -1,0 +1,215 @@
+# Enterprise Security Guardrail Auditor
+
+An API-first Python service that scans **Terraform** and **AWS CloudFormation** for high-risk
+misconfigurations (public S3 buckets, SSH open to the internet, unencrypted storage, wildcard IAM
+and more), stores every scan in **SQLite**, and shows a visual **Risk Score dashboard**.
+
+Built for the Andela 2026 New Hire Challenge (Project 2) as a "vibe coding" exercise: the
+candidate acted as architect, one AI tool wrote every line, and every instruction is logged in
+[`prompts.md`](prompts.md).
+
+> Dashboard: run the app and open http://127.0.0.1:8000/dashboard. Demo scans of the four
+> sample files are loaded on first start, so the insecure samples show up as grade F (score
+> 98-99) and the secure samples as grade A (score 0).
+
+## Why this project
+
+Misconfigured infrastructure-as-code is one of the most common causes of cloud data exposure.
+Catching it **before deploy** is cheap; catching it after a breach is not. This auditor gives
+platform and security teams one API (and a CLI for CI pipelines) that turns IaC files into a
+ranked, explainable list of findings with remediation and compliance mappings.
+
+## Features
+
+- **Parsers** for Terraform HCL2 (python-hcl2) and CloudFormation YAML/JSON (including short-form
+  intrinsics such as `!Ref`, `!GetAtt`, `!Sub`). Both normalise into one `Resource` model.
+- **13 guardrail rules** defined as data plus a check function (registry pattern), each with
+  severity, remediation and framework tags (CIS AWS, SOC 2, NIST, PCI-DSS).
+- **Risk Score** 0-100 and an A-F grade (formula below).
+- **SQLite persistence** via SQLAlchemy 2.0 (scans and findings tables).
+- **REST API** (FastAPI) with OpenAPI docs at `/docs`, API-key auth, rate limiting, upload size
+  limits and structured JSON request logging.
+- **Dashboard** (Jinja2 + Chart.js): Risk Score gauge, findings-by-severity chart, Risk Score
+  history, findings table with remediation, recent scans, and a file upload form.
+- **CLI** for CI/CD: `guardrail-auditor scan <paths> --fail-on HIGH` returns a non-zero exit code.
+- **Explain layer**: deterministic offline explanations per finding, with secret redaction, behind
+  a provider interface so an LLM provider can be added without touching scoring.
+
+## Rules
+
+| ID | Severity | What it flags |
+|---|---|---|
+| GA-S3-001 | CRITICAL | Public S3 bucket: public ACL, wildcard-principal bucket policy, or Public Access Block not fully enabled |
+| GA-NET-001 | CRITICAL | Security group allows SSH (22) from 0.0.0.0/0 or ::/0 |
+| GA-DATA-002 | CRITICAL | RDS instance is publicly accessible |
+| GA-IAM-001 | CRITICAL | IAM policy allows Action `*` on Resource `*` |
+| GA-NET-002 | HIGH | RDP (3389) or all ports open to the internet |
+| GA-NET-003 | HIGH | Database ports (1433, 1521, 3306, 5432, 6379, 27017) open to the internet |
+| GA-DATA-001 | HIGH | Unencrypted EBS volume, RDS instance or RDS cluster |
+| GA-SEC-001 | HIGH | Possible hardcoded secret (secret-like attribute with a literal value, or an AWS access key ID). Values are always redacted |
+| GA-S3-002 | MEDIUM | S3 bucket has no explicit server-side encryption |
+| GA-LOG-001 | MEDIUM | CloudTrail not multi-region, or logging disabled |
+| GA-S3-003 | LOW | S3 versioning not enabled |
+| GA-S3-004 | LOW | S3 access logging not enabled (buckets that receive other buckets' logs are exempt) |
+| GA-TAG-001 | LOW | Required tags missing (default `Owner`, `Environment`; set `GA_REQUIRED_TAGS`) |
+
+Supported resource shapes include `aws_security_group` inline ingress, `aws_security_group_rule`,
+`aws_vpc_security_group_ingress_rule`, the split S3 resources (`aws_s3_bucket_acl`,
+`aws_s3_bucket_public_access_block`, `aws_s3_bucket_policy`, encryption, versioning, logging), and
+the CloudFormation equivalents. The live catalogue is at `GET /api/v1/rules`.
+
+## Quick start
+
+Requirements: Python 3.11+.
+
+~~~bash
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+export GA_API_KEY=change-me        # optional; without it the API runs in open dev mode
+.venv/bin/uvicorn guardrail_auditor.main:create_app --factory --reload
+~~~
+
+Then open:
+
+- Dashboard: http://127.0.0.1:8000/dashboard
+- API docs (Swagger UI): http://127.0.0.1:8000/docs
+- Health: http://127.0.0.1:8000/health
+
+With Docker (optional): `docker compose up --build`.
+
+Make targets: `make install`, `make run`, `make test`, `make lint`, `make typecheck`, `make check`.
+
+## API usage
+
+All `/api/v1` endpoints need the `X-API-Key` header when `GA_API_KEY` is set.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Liveness and database check |
+| POST | `/api/v1/scans` | Scan files (multipart `files` field, or JSON body). Returns the scan with findings |
+| GET | `/api/v1/scans` | List scans, newest first (`limit`, `offset`) |
+| GET | `/api/v1/scans/{id}` | Scan detail with findings |
+| GET | `/api/v1/scans/{id}/findings/{finding_id}/explain` | Plain-English explanation of one finding |
+| GET | `/api/v1/rules`, `/api/v1/rules/{rule_id}` | Rule catalogue |
+| GET | `/dashboard`, `/dashboard/scans/{id}` | Risk Score dashboard |
+
+~~~bash
+# Multipart upload of several files
+curl -s -H "X-API-Key: $GA_API_KEY" \
+  -F "files=@samples/insecure.tf" -F "files=@samples/insecure_cfn.yaml" -F "name=demo" \
+  http://127.0.0.1:8000/api/v1/scans
+
+# JSON body
+curl -s -H "X-API-Key: $GA_API_KEY" -H "Content-Type: application/json" \
+  -d '{"name": "inline", "files": [{"filename": "main.tf", "content": "resource \"aws_s3_bucket\" \"b\" { acl = \"public-read\" }"}]}' \
+  http://127.0.0.1:8000/api/v1/scans
+~~~
+
+Error handling: 401 bad or missing key, 413 file over the size limit, 415 unsupported content
+type, 422 validation errors or no parseable file, 429 rate limit. A scan where only some files
+fail to parse is stored, with the parse errors listed in `errors`.
+
+### CLI
+
+~~~bash
+.venv/bin/guardrail-auditor scan samples/insecure.tf             # exit 1: HIGH+ findings
+.venv/bin/guardrail-auditor scan infra/ --fail-on CRITICAL --json # JSON report for pipelines
+~~~
+
+Exit codes: 0 passed, 1 findings at or above `--fail-on`, 2 nothing could be parsed.
+
+## Risk Score
+
+~~~text
+points = sum of finding weights   CRITICAL 10 · HIGH 7 · MEDIUM 4 · LOW 1
+score  = round(100 × (1 − e^(−points / 25)))        0 findings → 0, saturates at 100
+grade  = A ≤ 10 < B ≤ 25 < C ≤ 45 < D ≤ 65 < F
+         any CRITICAL finding caps the grade at D (one public bucket can never be a "C")
+~~~
+
+The curve rises fast for the first serious findings and flattens near 100, so a single critical
+issue scores 33 (grade D after the cap) and the insecure samples score 98-99 (grade F). Scoring
+is deterministic: the explain layer never changes it.
+
+## Architecture
+
+~~~text
+Upload / path (.tf, .yaml, .yml, .json, .template)
+   -> POST /api/v1/scans   (API key, rate limit, size limits)
+   -> parsers/  detect Terraform vs CloudFormation -> normalised Resource list
+   -> rules/    registry of 13 rules -> Findings (severity, resource, remediation, frameworks)
+   -> scoring   points -> Risk Score 0-100 + grade
+   -> db/       SQLite: scans 1-* findings
+   -> GET /api/v1/scans/{id}   and   /dashboard (gauge, severity chart, history, table)
+~~~
+
+~~~text
+src/guardrail_auditor/
+  main.py            FastAPI app factory, request logging middleware, demo seeding
+  config.py          Settings from GA_* environment variables
+  auth.py            API-key check (constant-time compare) and sliding-window rate limiter
+  logging_config.py  JSON log formatter
+  services.py        run_scan(): parse -> evaluate -> score -> persist
+  scoring.py         Risk Score and grade
+  explain.py         Explain provider protocol, offline template provider, redaction
+  cli.py             guardrail-auditor command
+  parsers/           terraform.py, cloudformation.py, models.py
+  rules/             registry.py, helpers.py, policies.py, s3.py, network.py, data.py, iam.py, general.py
+  db/                models.py, session.py
+  api/               scans.py, rules.py, health.py, schemas.py
+  dashboard/         routes.py, templates/dashboard.html
+samples/             insecure.tf, secure.tf, insecure_cfn.yaml, secure_cfn.yaml
+tests/               parsers, rules, scoring, API, dashboard, CLI, config/auth/logging
+~~~
+
+Adding a rule is one decorated function: `@register(id=..., severity=..., resource_types=...)`
+returning a list of messages. Tests require each rule to have a failing and a passing fixture.
+
+## Configuration
+
+| Variable | Default | Notes |
+|---|---|---|
+| `GA_API_KEY` | unset | When unset the API is open (dev mode) and a warning is logged |
+| `GA_DATABASE_URL` | `sqlite:///./data/guardrail.db` | Any SQLAlchemy URL works; SQLite is the free-tier default |
+| `GA_RATE_LIMIT_PER_MINUTE` | 30 | Scan requests per client IP per minute (0 disables) |
+| `GA_MAX_UPLOAD_BYTES` | 1000000 | Per file |
+| `GA_MAX_FILES` | 20 | Per scan |
+| `GA_SEED_DEMO` | true | Scan the files in `samples/` when the database is empty |
+| `GA_SAMPLES_DIR` | `samples` | |
+| `GA_REQUIRED_TAGS` | `Owner,Environment` | Used by GA-TAG-001 |
+| `GA_LOG_LEVEL` | `INFO` | |
+
+See `.env.example`. No secrets are stored in the repository.
+
+## Testing and quality gates
+
+~~~bash
+.venv/bin/pytest --cov      # 93 tests, ~96% branch coverage (gate: 80%)
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
+.venv/bin/mypy              # strict mode
+~~~
+
+GitHub Actions (`.github/workflows/ci.yml`) runs ruff, mypy, pytest with coverage, and a
+self-check that the secure samples pass and the insecure sample fails.
+
+## How this was built
+
+- **Vibe coding:** the candidate wrote no code. One AI tool, Grok Bot, generated every file
+  (code, tests, configs, README, deck and `prompts.md`) end to end.
+- **Audit log:** every prompt is recorded in [`prompts.md`](prompts.md), starting with the
+  exact required kickoff prompt, with elapsed time per entry.
+- **Timer:** started 2026-12-16 15:27 IST. See `prompts.md` for elapsed time.
+- **No cloud:** everything runs locally (SQLite). See [`CLEANUP_CONFIRMATION.md`](CLEANUP_CONFIRMATION.md).
+
+## Limitations and next steps
+
+- Static analysis only: Terraform variables, locals, modules and `count`/`for_each` are not
+  evaluated (computed values are treated as unknown, not as failures). Scanning `terraform show
+  -json` plan output would close that gap.
+- AWS only today; Azure (Bicep/ARM) and GCP rule packs would plug into the same registry.
+- Rule suppression / waivers with expiry, and per-team rule overrides.
+- Policy-as-code export (OPA/Rego) and SARIF output for GitHub code scanning.
+- OIDC/SSO instead of a shared API key, and authentication on the dashboard (today it is a
+  read-only local UI).
+- Optional LLM explanations (Ollama or an API model) behind the existing provider interface, with
+  redaction and evaluation.

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guardrail Auditor · Risk Score Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"><\/script>
+  <style>
+    :root { --bg:#0f172a; --card:#111c33; --line:#1e2b48; --text:#e2e8f0; --muted:#94a3b8;
+            --CRITICAL:#dc2626; --HIGH:#ea580c; --MEDIUM:#ca8a04; --LOW:#2563eb; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+           background:var(--bg); color:var(--text); }
+    header { padding:18px 28px; border-bottom:1px solid var(--line); display:flex;
+             justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+    header h1 { font-size:20px; margin:0; } header small { color:var(--muted); }
+    header nav a { color:var(--muted); margin-left:16px; text-decoration:none; }
+    main { padding:24px 28px; display:grid; gap:20px; }
+    .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:20px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; }
+    .card h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
+               margin:0 0 12px; }
+    .gauge { position:relative; height:200px; }
+    .gauge .value { position:absolute; left:0; right:0; bottom:18px; text-align:center; }
+    .gauge .value b { font-size:44px; display:block; } .gauge .value span { color:var(--muted); }
+    .grade { display:inline-block; padding:2px 10px; border-radius:999px; font-weight:700;
+             color:#fff; }
+    .stats { display:flex; gap:18px; flex-wrap:wrap; color:var(--muted); font-size:13px; margin-top:8px; }
+    .stats b { color:var(--text); }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { color:var(--muted); font-weight:600; }
+    .sev { padding:2px 8px; border-radius:6px; color:#fff; font-size:11px; font-weight:700; }
+    .sev.CRITICAL { background:var(--CRITICAL); } .sev.HIGH { background:var(--HIGH); }
+    .sev.MEDIUM { background:var(--MEDIUM); } .sev.LOW { background:var(--LOW); }
+    code { color:#93c5fd; } .muted { color:var(--muted); }
+    a { color:#93c5fd; }
+    .error { background:#450a0a; border:1px solid #991b1b; padding:10px 14px; border-radius:8px; }
+    form.upload { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    input, button { font:inherit; } button { background:#2563eb; color:#fff; border:0;
+      padding:8px 14px; border-radius:8px; cursor:pointer; }
+    input[type=password] { background:#0b1222; color:var(--text); border:1px solid var(--line);
+      padding:7px 10px; border-radius:8px; }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Enterprise Security Guardrail Auditor</h1>
+    <small>Terraform &amp; CloudFormation risk scanning · {{ rule_count }} rules · SQLite</small>
+  </div>
+  <nav><a href="/dashboard">Latest scan</a><a href="/docs">API docs</a><a href="/api/v1/rules">Rules (JSON)</a></nav>
+</header>
+<main>
+  {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+
+  <section class="card">
+    <h2>Scan new files</h2>
+    <form class="upload" action="/dashboard/upload" method="post" enctype="multipart/form-data">
+      <input type="file" name="files" multiple accept=".tf,.yaml,.yml,.json,.template" required>
+      {% if auth_enabled %}<input type="password" name="api_key" placeholder="API key" required>{% endif %}
+      <button type="submit">Scan</button>
+      <span class="muted">.tf, .yaml, .yml, .json, .template</span>
+    </form>
+  </section>
+
+  {% if scan %}
+  <div class="grid">
+    <section class="card">
+      <h2>Risk Score · scan #{{ scan.id }}</h2>
+      <div class="gauge">
+        <canvas id="gauge" aria-label="Risk score gauge"></canvas>
+        <div class="value"><b id="score-value">{{ scan.risk_score }}</b>
+          <span>/ 100 · Grade
+            <span class="grade" style="background: {{ grade_colors.get(scan.grade, '#64748b') }}">{{ scan.grade }}</span>
+          </span></div>
+      </div>
+      <div class="stats">
+        <span><b>{{ scan.name }}</b></span>
+        <span>Resources <b>{{ scan.resource_count }}</b></span>
+        <span>Findings <b>{{ scan.finding_count }}</b></span>
+        <span>Scanned <b class="ts" data-utc="{{ scan.created_at.isoformat() }}">{{ scan.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</b></span>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Findings by severity</h2>
+      <div style="height:220px"><canvas id="severity"></canvas></div>
+    </section>
+    <section class="card">
+      <h2>Risk Score history</h2>
+      <div style="height:220px"><canvas id="history"></canvas></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Findings ({{ scan.finding_count }})</h2>
+    {% if scan.errors %}<p class="error">Parse errors: {{ scan.errors | join('; ') }}</p>{% endif %}
+    {% if scan.findings %}
+    <table>
+      <thead><tr><th>Severity</th><th>Rule</th><th>Resource</th><th>Location</th><th>Issue</th><th>Remediation</th></tr></thead>
+      <tbody>
+      {% for f in scan.findings %}
+        <tr>
+          <td><span class="sev {{ f.severity }}">{{ f.severity }}</span></td>
+          <td><code>{{ f.rule_id }}</code><br>{{ f.title }}</td>
+          <td><code>{{ f.resource_type }}.{{ f.resource_name }}</code></td>
+          <td>{{ f.source_file }}{% if f.line %}:{{ f.line }}{% endif %}</td>
+          <td>{{ f.message }}</td>
+          <td class="muted">{{ f.remediation }}<br><small>{{ f.frameworks | join(' · ') }}</small></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p>No findings. This configuration passes every guardrail.</p>
+    {% endif %}
+  </section>
+  {% else %}
+  <section class="card"><p>No scans yet. Upload a Terraform or CloudFormation file above, or call <code>POST /api/v1/scans</code>.</p></section>
+  {% endif %}
+
+  <section class="card">
+    <h2>Recent scans</h2>
+    {% if recent %}
+    <table>
+      <thead><tr><th>#</th><th>Name</th><th>Score</th><th>Grade</th><th>Findings</th><th>Critical</th><th>High</th></tr></thead>
+      <tbody>
+      {% for s in recent %}
+        <tr>
+          <td><a href="/dashboard/scans/{{ s.id }}">#{{ s.id }}</a></td>
+          <td>{{ s.name }}</td><td>{{ s.risk_score }}</td>
+          <td><span class="grade" style="background: {{ grade_colors.get(s.grade, '#64748b') }}">{{ s.grade }}</span></td>
+          <td>{{ s.finding_count }}</td>
+          <td>{{ s.severity_counts.get('CRITICAL', 0) }}</td><td>{{ s.severity_counts.get('HIGH', 0) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="muted">None yet.</p>{% endif %}
+  </section>
+</main>
+<script id="chart-data" type="application/json">{{ chart | tojson }}<\/script>
+<script>
+(function () {
+  document.querySelectorAll(".ts[data-utc]").forEach(function (el) {
+    var d = new Date(el.getAttribute("data-utc") + "Z");
+    if (!isNaN(d)) { el.textContent = d.toLocaleString(); }
+  });
+  if (typeof Chart === "undefined") { return; }
+  var data = JSON.parse(document.getElementById("chart-data").textContent);
+  Chart.defaults.color = "#94a3b8";
+  Chart.defaults.borderColor = "#1e2b48";
+  var gauge = document.getElementById("gauge");
+  if (gauge) {
+    new Chart(gauge, {
+      type: "doughnut",
+      data: { datasets: [{ data: [data.score, 100 - data.score],
+        backgroundColor: [data.color, "#1e2b48"], borderWidth: 0 }] },
+      options: { rotation: -90, circumference: 180, cutout: "72%", maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } } }
+    });
+  }
+  var sev = document.getElementById("severity");
+  if (sev) {
+    new Chart(sev, {
+      type: "bar",
+      data: { labels: data.severities, datasets: [{ label: "Findings", data: data.counts,
+        backgroundColor: ["#dc2626", "#ea580c", "#ca8a04", "#2563eb"] }] },
+      options: { maintainAspectRatio: false, plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    });
+  }
+  var hist = document.getElementById("history");
+  if (hist) {
+    new Chart(hist, {
+      type: "line",
+      data: { labels: data.history_labels, datasets: [{ label: "Risk Score",
+        data: data.history_scores, borderColor: "#93c5fd", backgroundColor: "#93c5fd", tension: 0.25 }] },
+      options: { maintainAspectRatio: false, plugins: { legend: { display: false } },
+        scales: { y: { min: 0, max: 100 } } }
+    });
+  }
+})();
+<\/script>
+</body>
+</html>
