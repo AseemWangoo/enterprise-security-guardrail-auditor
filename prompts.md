@@ -395,14 +395,46 @@ create_scan is still async def and calls the synchronous service.run_scan
 - After: pytest 172 passed (169 + 3 new), branch coverage 96.3%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE with identical observations apart from timings and timestamps; OpenAPI schema identical to before; samples unchanged.
 - Commit: local on branch `refactor`, not pushed.
 
+## Follow-up: review observations
+
+### Entry 15 | Phase Refactor | Elapsed 4:21
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+OBSERVATIONS
+
+1. analyse_paths still mutates parsed resources by setting resource.source_file.
+2. Explainer has no error boundary or fallback. explain_finding calls the provider without try/except.
+~~~
+
+- Purpose: Review observations on branch `refactor`. Both confirmed in the code. No code changed; waiting to be told whether to fix them.
+
+### Entry 16 | Phase Refactor | Elapsed 4:21
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+we need to fix them
+~~~
+
+- Purpose: Fix the two observations recorded in Entry 15.
+- Baseline before changes: pytest 172 passed, branch coverage 96.32%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE; samples insecure.tf 99/F, insecure_cfn.yaml 98/F, secure.tf 0/A, secure_cfn.yaml 0/A.
+- Fixes:
+  - Observation 1 (mutation in `analyse_paths`): the file is still parsed with its bare name, so parse errors still name the file as before (for example `broken.tf: invalid Terraform/HCL ...`). The full path is now applied by building new resources with `dataclasses.replace(resource, source_file=str(path))` instead of assigning `resource.source_file`. Findings copy `source_file` from the resource, so they get the same path as before. `Resource` is now a frozen dataclass, so parsed resources cannot be mutated later.
+  - Observation 2 (no explainer error boundary): `ScanService.explain_finding` wraps the provider call in try/except. If the provider raises, the error is logged with the finding id and rule id, and the service returns HTTP 200 with provider `"fallback"` and a short explanation built from the finding: `"{severity} risk on {type}.{name}: {title}. What we saw: {message}. How to fix: {remediation}"`, passed through `redact`. Successful explanations and the provider name are unchanged. A missing finding or one from another scan still returns None, which the API turns into 404.
+- Regression tests: new `tests/test_observations.py` (8 tests).
+- After: pytest 180 passed (172 + 8 new), branch coverage 96.3%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE with identical observations apart from timings and timestamps; samples unchanged. CLI output for `scan samples/` (JSON and text) and `scan samples/insecure.tf` is byte-identical to before, still showing paths such as `samples/insecure.tf`.
+- Commit: local on branch `refactor`, not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 14 (entry 1 is the exact required kickoff prompt)
-- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes
-- Tests: 172 passed; branch coverage 96.3% (gate 80%)
+- Total prompts so far: 16 (entry 1 is the exact required kickoff prompt)
+- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes
+- Tests: 180 passed; branch coverage 96.3% (gate 80%)
 - Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 4:19
+Elapsed Time: 4:27

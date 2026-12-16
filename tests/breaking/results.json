@@ -193,7 +193,7 @@
     "area": "input",
     "test": "CloudFormation YAML nested 3000 levels deep",
     "expected": "clean 4xx (or 201), no 500, crash or hang",
-    "observed": "{\"summary\": \"HTTP 422: {\\\"detail\\\": {\\\"message\\\": \\\"No file could be parsed\\\", \\\"errors\\\": [\\\"cfn_deep_nesting.yaml: template nesting is too deep to parse\\\"]}}\", \"status\": 422, \"seconds\": 0.88, \"max_rss_mb\": 78}",
+    "observed": "{\"summary\": \"HTTP 422: {\\\"detail\\\": {\\\"message\\\": \\\"No file could be parsed\\\", \\\"errors\\\": [\\\"cfn_deep_nesting.yaml: template nesting is too deep to parse\\\"]}}\", \"status\": 422, \"seconds\": 0.86, \"max_rss_mb\": 77}",
     "status": "PASS",
     "severity": ""
   },
@@ -220,7 +220,7 @@
     "area": "input",
     "test": "~950 KB .tf with 6442 open-SSH security groups (just under limit)",
     "expected": "201 within a few seconds",
-    "observed": "{\"summary\": \"HTTP 201, resources=6442, findings=12884, score=100/F, rules=['GA-NET-001', 'GA-TAG-001'], errors=[]\", \"status\": 201, \"seconds\": 9.35, \"max_rss_mb\": 300}",
+    "observed": "{\"summary\": \"HTTP 201, resources=6442, findings=12884, score=100/F, rules=['GA-NET-001', 'GA-TAG-001'], errors=[]\", \"status\": 201, \"seconds\": 9.23, \"max_rss_mb\": 300}",
     "status": "PASS",
     "severity": ""
   },
@@ -670,7 +670,7 @@
     "area": "api",
     "test": "GET /api/v1/scans after injection-ish ids (table intact)",
     "expected": "HTTP in [200]",
-    "observed": "HTTP 200: [{\"id\": 20, \"name\": \"xss2.tf\", \"created_at\": \"2026-12-16T14:15:19.365012\", \"risk_score\": 49, \"grade\": \"D\", \"resource_count\": 1, \"finding_count\": 5, \"severity_counts\": {\"CRITICAL\": 1, \"HIGH\": 0, \"MEDIUM\": 1, \"LOW\": 3}}, {",
+    "observed": "HTTP 200: [{\"id\": 20, \"name\": \"xss2.tf\", \"created_at\": \"2026-12-16T14:23:46.578181\", \"risk_score\": 49, \"grade\": \"D\", \"resource_count\": 1, \"finding_count\": 5, \"severity_counts\": {\"CRITICAL\": 1, \"HIGH\": 0, \"MEDIUM\": 1, \"LOW\": 3}}, {",
     "status": "PASS",
     "severity": ""
   },

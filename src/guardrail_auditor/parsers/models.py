@@ -12,7 +12,7 @@ class ParseError(ValueError):
     """Raised when an input file cannot be parsed into resources."""
 
 
-@dataclass
+@dataclass(frozen=True)
 class Resource:
     """One infrastructure resource, independent of the IaC language it came from."""
 

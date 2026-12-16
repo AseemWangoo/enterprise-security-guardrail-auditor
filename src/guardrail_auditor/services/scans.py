@@ -8,17 +8,19 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from guardrail_auditor.config import DEFAULT_REQUIRED_TAGS
-from guardrail_auditor.explain import ExplainProvider
+from guardrail_auditor.explain import ExplainProvider, redact
 from guardrail_auditor.parsers import SUPPORTED_EXTENSIONS, ParseError, Resource, parse_file
 from guardrail_auditor.rules import evaluate
 from guardrail_auditor.scoring import score_findings
 from guardrail_auditor.services.models import (
     Analysis,
     Explanation,
+    FindingView,
     NewScan,
     ScanDetailView,
     ScanInputError,
@@ -28,6 +30,17 @@ from guardrail_auditor.services.models import (
 from guardrail_auditor.services.ports import ScanRepository
 
 logger = logging.getLogger("guardrail_auditor.services")
+
+FALLBACK_PROVIDER = "fallback"
+
+
+def fallback_explanation(finding: FindingView) -> str:
+    """Plain explanation built only from the finding itself, used when the provider fails."""
+    text = (
+        f"{finding.severity} risk on {finding.resource_type}.{finding.resource_name}: "
+        f"{finding.title}. What we saw: {finding.message}. How to fix: {finding.remediation}"
+    )
+    return redact(text)
 
 
 def analyse_uploads(files: Sequence[UploadedFile], required_tags: tuple[str, ...]) -> Analysis:
@@ -72,10 +85,10 @@ def analyse_paths(
     errors: list[str] = []
     for path in paths:
         try:
+            # Parse with the bare name so parse errors keep naming the file as before, then
+            # report the full path by building new resources instead of mutating parsed ones.
             _, parsed = parse_file(path.name, path.read_text(encoding="utf-8"))
-            for resource in parsed:
-                resource.source_file = str(path)
-            resources.extend(parsed)
+            resources.extend(replace(resource, source_file=str(path)) for resource in parsed)
         except (ParseError, OSError) as exc:
             errors.append(str(exc))
     findings = evaluate(resources, required_tags)
@@ -128,7 +141,14 @@ class ScanService:
         finding = self._repository.get_finding(finding_id)
         if finding is None or finding.scan_id != scan_id:
             return None
-        return Explanation(finding.id, self._explainer.name, self._explainer.explain(finding))
+        try:
+            return Explanation(finding.id, self._explainer.name, self._explainer.explain(finding))
+        except Exception:  # a failing provider must not turn into a 500
+            logger.exception(
+                "explanation provider failed",
+                extra={"finding_id": finding.id, "rule_id": finding.rule_id},
+            )
+            return Explanation(finding.id, FALLBACK_PROVIDER, fallback_explanation(finding))
 
     def seed_demo(self, samples_dir: Path) -> int:
         """Scan every sample file once when nothing is stored yet. Returns scans created."""
