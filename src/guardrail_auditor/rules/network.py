@@ -45,7 +45,7 @@ def _make_rule(
     from_port: Any, to_port: Any, protocol: Any, cidrs: Iterable[Any]
 ) -> IngressRule | None:
     proto = str(protocol).strip().lower() if protocol is not None else ""
-    cidr_tuple = tuple(str(c) for c in cidrs if isinstance(c, str))
+    cidr_tuple = tuple(str(c).strip() for c in cidrs if isinstance(c, str))
     if proto in {"-1", "all"}:
         return IngressRule(0, 65535, cidr_tuple)
     if proto in {"icmp", "1", "icmpv6", "58"}:

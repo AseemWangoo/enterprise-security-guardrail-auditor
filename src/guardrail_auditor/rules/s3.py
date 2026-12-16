@@ -19,6 +19,7 @@ from guardrail_auditor.rules.registry import ScanContext, Severity, register
 BUCKET_TYPES = ("aws_s3_bucket", "AWS::S3::Bucket")
 TF_PUBLIC_ACLS = {"public-read", "public-read-write", "authenticated-read"}
 CFN_PUBLIC_ACLS = {"PublicRead", "PublicReadWrite", "AuthenticatedRead"}
+CFN_PUBLIC_ACLS_LOWER = {acl.lower() for acl in CFN_PUBLIC_ACLS}
 PAB_FLAGS_TF = (
     "block_public_acls",
     "block_public_policy",
@@ -82,7 +83,7 @@ def check_public_bucket(resource: Resource, ctx: ScanContext) -> list[str]:
         acl_resources = related(ctx.resources, resource, ("aws_s3_bucket_acl",), "bucket")
         acls = [props.get("acl")] + [r.properties.get("acl") for r in acl_resources]
         for acl in acls:
-            if isinstance(acl, str) and acl in TF_PUBLIC_ACLS:
+            if isinstance(acl, str) and acl.strip().lower() in TF_PUBLIC_ACLS:
                 issues.append(f"Bucket ACL is '{acl}'")
         issues.extend(_public_grants(props))
         for acl_resource in acl_resources:
@@ -98,7 +99,7 @@ def check_public_bucket(resource: Resource, ctx: ScanContext) -> list[str]:
                 issues.append(f"Bucket policy {pol.name} allows Principal '*'")
     else:
         for acl in possible_values(props.get("AccessControl")):
-            if isinstance(acl, str) and acl in CFN_PUBLIC_ACLS:
+            if isinstance(acl, str) and acl.strip().lower() in CFN_PUBLIC_ACLS_LOWER:
                 issues.append(f"Bucket AccessControl is '{acl}'")
         for pab_config in possible_values(props.get("PublicAccessBlockConfiguration")):
             if not isinstance(pab_config, dict):

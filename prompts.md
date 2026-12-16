@@ -141,6 +141,10 @@ is not good, keep it simple
 | 9 | 2:53 | M22: deep YAML nesting caused 500 | Catch RecursionError and reject nesting >50 levels (422) |
 | 10 | 2:53 | A10: oversized scan id caused 500 | Path ids validated to 1..2^63-1 (422) |
 | 11 | 2:53 | M20: 25 files gave 400 "Maximum number of files is 21" | Shared `read_form` maps it to 422 "At most 20 files per scan" |
+| 12 | 3:24 | M25: ~950 KB .tf with 6442 security groups took ~35 s | One-pass resource line index instead of a regex search per resource; HCL parse without position tracking (~9 s) |
+| 13 | 3:24 | M08: `.tf.json` rejected as CloudFormation | Detect `.tf.json` as Terraform and parse Terraform JSON with `json.loads` |
+| 14 | 3:24 | T08: ACL `"Public-Read"` missed | Case-insensitive ACL / AccessControl match (trimmed) |
+| 15 | 3:24 | T09: CIDR `" 0.0.0.0/0 "` missed | Trim CIDRs before comparing with open CIDRs |
 
 
 ### Entry 4 | Phase Follow-up | Elapsed 1:42
@@ -245,13 +249,38 @@ Yes please fix the medium and high ones
 - Not fixed (by request): M25 (slow very large file), M08 (`.tf.json`), T08/T09 (whitespace and case variants). NOTE items stay documented limitations (for example C04: an AccessControl that is a plain `!Ref` is unknown, so it is not flagged).
 - Commit: local only on main, not pushed.
 
+## Follow-up: fix low bugs
+
+### Entry 7 | Phase Testing | Elapsed 3:24
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+perfect! lets fix the low ones as well
+~~~
+
+- Purpose: Fix the 4 low bugs left from the breaking tests (M25, M08, T08, T09), with regression tests.
+- Fixes:
+  - M25 (slow large file, ~950 KB with 6442 security groups took ~35 s): profiling showed two causes in the Terraform parser. Resource line numbers were found with one regex search over the whole file per resource (quadratic, ~25 s), and python-hcl2 spent time tracking source positions. Line numbers now come from one pass over the file (`_resource_lines`), and HCL is parsed with the same python-hcl2 pipeline but with Lark position tracking off (results identical to `hcl2.loads` on all sample and breaking inputs). The breaking-test file now scans in ~9 s (was ~35 s) with the same findings (6442 resources, 12884 findings, 100/F). Peak memory is unchanged (~300 MB, mostly the HCL parse tree) but stays bounded by the 1 MB upload limit.
+  - M08 (`.tf.json` rejected as CloudFormation): `.tf.json` is detected as Terraform, and Terraform JSON syntax is loaded with `json.loads` into the same structure the HCL path produces, so the existing cleaning, dynamic-block expansion and rules apply. Invalid JSON, a non-object top level and too-deep nesting return a 422 parse error.
+  - T08 (ACL `"Public-Read"` missed): Terraform ACL and CloudFormation AccessControl are compared case-insensitively, after trimming whitespace.
+  - T09 (CIDR `" 0.0.0.0/0 "` missed): CIDRs are trimmed before comparing with 0.0.0.0/0 and ::/0, for all security group shapes (Terraform and CloudFormation).
+- Regression tests: `tests/test_regressions_low.py` (23 tests).
+- Results:
+  - pytest: 150 passed (was 127), branch coverage 95.8% (gate 80%)
+  - ruff check and ruff format: clean; mypy strict: clean
+  - Breaking tests: before 83 PASS / 4 FAIL / 6 NOTE; after 87 PASS / 0 FAIL / 6 NOTE (93 checks). `tests/breaking/RESULTS.md` and `results.json` regenerated.
+  - Samples: insecure.tf 99/F, insecure_cfn.yaml 98/F, secure.tf 0/A, secure_cfn.yaml 0/A (unchanged)
+- Remaining: the 6 NOTE items stay documented limitations (C04 plain `!Ref` values unknown, T01 variables not evaluated, T03 modules not expanded, B14 base64/heredoc secrets, A05 dashboard read-only without key, S03 many LOW findings reach grade C).
+- Commit: local only on main, not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 6 (entry 1 is the exact required kickoff prompt)
-- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks)
-- Tests: 127 passed; branch coverage 95.3% (gate 80%)
+- Total prompts so far: 7 (entry 1 is the exact required kickoff prompt)
+- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE
+- Tests: 150 passed; branch coverage 95.8% (gate 80%)
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 3:01
+Elapsed Time: 3:33

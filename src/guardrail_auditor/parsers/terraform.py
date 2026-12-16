@@ -1,11 +1,17 @@
-"""Terraform (HCL2) parser built on python-hcl2."""
+"""Terraform parser for HCL2 (built on python-hcl2) and Terraform JSON syntax (.tf.json)."""
 
 from __future__ import annotations
 
+import functools
+import json
 import re
+from pathlib import Path
 from typing import Any
 
 import hcl2
+from hcl2.api import serialize, transform
+from hcl2.postlexer import PostLexer
+from lark import Lark
 
 from guardrail_auditor.parsers.models import ParseError, Resource
 
@@ -128,28 +134,90 @@ def _expand_dynamic(props: dict[str, Any], symbols: dict[str, Any]) -> dict[str,
     return out
 
 
-def _find_line(content: str, rtype: str, rname: str) -> int | None:
-    pattern = re.compile(
-        r'^[ \t]*resource[ \t]+"' + re.escape(rtype) + r'"[ \t]+"' + re.escape(rname) + r'"',
-        re.MULTILINE,
+@functools.lru_cache(maxsize=1)
+def _hcl_parser() -> Lark:
+    """python-hcl2's LALR parser without position tracking.
+
+    Positions are only used by python-hcl2 for source-map features this app does not use, and
+    tracking them costs about a third of the parse time on large files. Resource line numbers
+    come from `_resource_lines` instead.
+    """
+    return Lark.open(
+        "hcl2.lark",
+        parser="lalr",
+        rel_to=str(Path(hcl2.__file__).parent / "parser.py"),
+        propagate_positions=False,
+        postlex=PostLexer(),
     )
-    match = pattern.search(content)
-    if match is None:
-        return None
-    return content.count("\n", 0, match.start()) + 1
+
+
+def _loads_hcl(content: str) -> Any:
+    # Same pipeline as hcl2.loads (parse, transform, serialize). The trailing newline works
+    # around Lark's missing end-of-file token, as hcl2.loads does.
+    return serialize(transform(_hcl_parser().parse(content + "\n")))
+
+
+def _loads_json(content: str, filename: str) -> Any:
+    try:
+        data = json.loads(content)
+    except RecursionError as exc:
+        raise ParseError(f"{filename}: Terraform JSON nesting is too deep to parse") from exc
+    except json.JSONDecodeError as exc:
+        raise ParseError(
+            f"{filename}: invalid Terraform JSON ({exc.msg} at line {exc.lineno})"
+        ) from exc
+    if not isinstance(data, dict):
+        raise ParseError(f"{filename}: not a Terraform JSON file (top level must be an object)")
+    return data
+
+
+_RESOURCE_HEADER = re.compile(r'^[ \t]*resource[ \t]+"([^"\n]+)"[ \t]+"([^"\n]+)"', re.M)
+_JSON_KEY = re.compile(r'"((?:[^"\\]|\\.)*)"\s*:')
+
+
+def _resource_lines(content: str) -> dict[tuple[str, str], int]:
+    """Line of each `resource "type" "name"` header, found in one pass over the file."""
+    lines: dict[tuple[str, str], int] = {}
+    line, pos = 1, 0
+    for match in _RESOURCE_HEADER.finditer(content):
+        line += content.count("\n", pos, match.start())
+        pos = match.start()
+        lines.setdefault((match[1], match[2]), line)
+    return lines
+
+
+def _json_resource_lines(content: str, wanted: set[tuple[str, str]]) -> dict[tuple[str, str], int]:
+    """Best-effort line of each resource in Terraform JSON: the name key after its type key."""
+    lines: dict[tuple[str, str], int] = {}
+    types = {t for t, _ in wanted}
+    names = {n for _, n in wanted}
+    current: str | None = None
+    for match in _JSON_KEY.finditer(content):
+        key = match[1]
+        if key in types:
+            current = key
+        elif current is not None and key in names and (current, key) in wanted:
+            lines.setdefault((current, key), content.count("\n", 0, match.start()) + 1)
+    return lines
 
 
 def parse_terraform(content: str, filename: str = "main.tf") -> list[Resource]:
     """Parse Terraform source into normalised resources. Empty input yields no resources."""
     if not content.strip():
         return []
-    try:
-        data = hcl2.loads(content)
-    except Exception as exc:  # python-hcl2 raises lark errors of several types
-        message = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
-        raise ParseError(f"{filename}: invalid Terraform/HCL ({message[:200]})") from exc
+    is_json = filename.lower().endswith(".tf.json") or content.lstrip().startswith("{")
+    if is_json:
+        data = _loads_json(content, filename)
+    else:
+        try:
+            data = _loads_hcl(content)
+        except RecursionError as exc:
+            raise ParseError(f"{filename}: Terraform nesting is too deep to parse") from exc
+        except Exception as exc:  # python-hcl2 raises lark errors of several types
+            message = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+            raise ParseError(f"{filename}: invalid Terraform/HCL ({message[:200]})") from exc
 
-    resources: list[Resource] = []
+    entries: list[tuple[str, str, dict[str, Any]]] = []
     symbols = _collect_symbols(data) if isinstance(data, dict) else {}
     blocks = data.get("resource", []) if isinstance(data, dict) else []
     if isinstance(blocks, dict):
@@ -164,14 +232,17 @@ def parse_terraform(content: str, filename: str = "main.tf") -> list[Resource]:
             for rname_raw, attrs in named.items():
                 rname = _unquote(str(rname_raw))
                 props = _expand_dynamic(_clean(attrs), symbols) if isinstance(attrs, dict) else {}
-                resources.append(
-                    Resource(
-                        type=rtype,
-                        name=rname,
-                        source_file=filename,
-                        source_format="terraform",
-                        properties=props,
-                        line=_find_line(content, rtype, rname),
-                    )
-                )
-    return resources
+                entries.append((rtype, rname, props))
+    wanted = {(rtype, rname) for rtype, rname, _ in entries}
+    line_of = _json_resource_lines(content, wanted) if is_json else _resource_lines(content)
+    return [
+        Resource(
+            type=rtype,
+            name=rname,
+            source_file=filename,
+            source_format="terraform",
+            properties=props,
+            line=line_of.get((rtype, rname)),
+        )
+        for rtype, rname, props in entries
+    ]

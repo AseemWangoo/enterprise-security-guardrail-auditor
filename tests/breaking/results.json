@@ -49,7 +49,7 @@
     "area": "input",
     "test": "wrong extension (.txt) holding Terraform",
     "expected": "HTTP in [422]",
-    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"wrong_extension.txt: unsupported file type (expected one of .tf, .yaml, .yml, .json, .template)\"]}}",
+    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"wrong_extension.txt: unsupported file type (expected one of .tf, .tf.json, .yaml, .yml, .json, .template)\"]}}",
     "status": "PASS",
     "severity": ""
   },
@@ -58,7 +58,7 @@
     "area": "input",
     "test": "file without extension",
     "expected": "HTTP in [422]",
-    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"no_extension: unsupported file type (expected one of .tf, .yaml, .yml, .json, .template)\"]}}",
+    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"no_extension: unsupported file type (expected one of .tf, .tf.json, .yaml, .yml, .json, .template)\"]}}",
     "status": "PASS",
     "severity": ""
   },
@@ -67,8 +67,8 @@
     "area": "input",
     "test": "Terraform JSON syntax (main.tf.json) with public-read bucket",
     "expected": "parsed as Terraform, GA-S3-001 reported",
-    "observed": "HTTP 422: {\"detail\": {\"message\": \"No file could be parsed\", \"errors\": [\"terraform_json.tf.json: not a CloudFormation template (missing 'Resources' map)\"]}}",
-    "status": "FAIL",
+    "observed": "HTTP 201, resources=1, findings=5, score=49/D, rules=['GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
     "severity": "Low"
   },
   {
@@ -193,7 +193,7 @@
     "area": "input",
     "test": "CloudFormation YAML nested 3000 levels deep",
     "expected": "clean 4xx (or 201), no 500, crash or hang",
-    "observed": "{\"summary\": \"HTTP 422: {\\\"detail\\\": {\\\"message\\\": \\\"No file could be parsed\\\", \\\"errors\\\": [\\\"cfn_deep_nesting.yaml: template nesting is too deep to parse\\\"]}}\", \"status\": 422, \"seconds\": 0.83, \"max_rss_mb\": 76}",
+    "observed": "{\"summary\": \"HTTP 422: {\\\"detail\\\": {\\\"message\\\": \\\"No file could be parsed\\\", \\\"errors\\\": [\\\"cfn_deep_nesting.yaml: template nesting is too deep to parse\\\"]}}\", \"status\": 422, \"seconds\": 0.84, \"max_rss_mb\": 77}",
     "status": "PASS",
     "severity": ""
   },
@@ -202,7 +202,7 @@
     "area": "input",
     "test": "YAML alias expansion bomb (441 bytes, 7 levels x 9)",
     "expected": "handled quickly with bounded memory",
-    "observed": "{\"summary\": \"HTTP 422: {\\\"detail\\\": {\\\"message\\\": \\\"No file could be parsed\\\", \\\"errors\\\": [\\\"cfn_alias_bomb.yaml: template rejected (more than 100000 YAML nodes after alias expansion)\\\"]}}\", \"status\": 422, \"seconds\": 0.02, \"max_rss_mb\": 75}",
+    "observed": "{\"summary\": \"HTTP 422: {\\\"detail\\\": {\\\"message\\\": \\\"No file could be parsed\\\", \\\"errors\\\": [\\\"cfn_alias_bomb.yaml: template rejected (more than 100000 YAML nodes after alias expansion)\\\"]}}\", \"status\": 422, \"seconds\": 0.02, \"max_rss_mb\": 76}",
     "status": "PASS",
     "severity": ""
   },
@@ -211,7 +211,7 @@
     "area": "input",
     "test": "1.2 MB .tf file (over 1 MB limit)",
     "expected": "413 without heavy work",
-    "observed": "{\"summary\": \"HTTP 413: {\\\"detail\\\": \\\"huge.tf exceeds the 1000000 byte upload limit\\\"}\", \"status\": 413, \"seconds\": 0.02, \"max_rss_mb\": 79}",
+    "observed": "{\"summary\": \"HTTP 413: {\\\"detail\\\": \\\"huge.tf exceeds the 1000000 byte upload limit\\\"}\", \"status\": 413, \"seconds\": 0.02, \"max_rss_mb\": 80}",
     "status": "PASS",
     "severity": ""
   },
@@ -220,9 +220,9 @@
     "area": "input",
     "test": "~950 KB .tf with 6442 open-SSH security groups (just under limit)",
     "expected": "201 within a few seconds",
-    "observed": "{\"summary\": \"HTTP 201, resources=6442, findings=12884, score=100/F, rules=['GA-NET-001', 'GA-TAG-001'], errors=[]\", \"status\": 201, \"seconds\": 35.38, \"max_rss_mb\": 300}",
-    "status": "FAIL",
-    "severity": "Medium"
+    "observed": "{\"summary\": \"HTTP 201, resources=6442, findings=12884, score=100/F, rules=['GA-NET-001', 'GA-TAG-001'], errors=[]\", \"status\": 201, \"seconds\": 9.13, \"max_rss_mb\": 296}",
+    "status": "PASS",
+    "severity": ""
   },
   {
     "id": "C01",
@@ -364,25 +364,25 @@
     "area": "terraform",
     "test": "ACL \"Public-Read\" (wrong case)",
     "expected": "GA-S3-001 is reported",
-    "observed": "HTTP 201, resources=3, findings=8, score=65/D, rules=['GA-DATA-001', 'GA-DATA-002', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
-    "status": "FAIL",
-    "severity": "Low"
+    "observed": "HTTP 201, resources=3, findings=10, score=84/F, rules=['GA-DATA-001', 'GA-DATA-002', 'GA-NET-001', 'GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
   },
   {
     "id": "T09",
     "area": "terraform",
     "test": "SSH open with string ports \"22\" and CIDR \" 0.0.0.0/0 \"",
     "expected": "GA-NET-001 is reported",
-    "observed": "HTTP 201, resources=3, findings=8, score=65/D, rules=['GA-DATA-001', 'GA-DATA-002', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
-    "status": "FAIL",
-    "severity": "Medium"
+    "observed": "HTTP 201, resources=3, findings=10, score=84/F, rules=['GA-DATA-001', 'GA-DATA-002', 'GA-NET-001', 'GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "status": "PASS",
+    "severity": ""
   },
   {
     "id": "T10",
     "area": "terraform",
     "test": "publicly_accessible = \"TRUE\" (string)",
     "expected": "GA-DATA-002 is reported",
-    "observed": "HTTP 201, resources=3, findings=8, score=65/D, rules=['GA-DATA-001', 'GA-DATA-002', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
+    "observed": "HTTP 201, resources=3, findings=10, score=84/F, rules=['GA-DATA-001', 'GA-DATA-002', 'GA-NET-001', 'GA-S3-001', 'GA-S3-002', 'GA-S3-003', 'GA-S3-004', 'GA-TAG-001'], errors=[]",
     "status": "PASS",
     "severity": ""
   },
@@ -670,7 +670,7 @@
     "area": "api",
     "test": "GET /api/v1/scans after injection-ish ids (table intact)",
     "expected": "HTTP in [200]",
-    "observed": "HTTP 200: [{\"id\": 19, \"name\": \"xss2.tf\", \"created_at\": \"2026-12-16T12:58:00.240357\", \"risk_score\": 49, \"grade\": \"D\", \"resource_count\": 1, \"finding_count\": 5, \"severity_counts\": {\"CRITICAL\": 1, \"HIGH\": 0, \"MEDIUM\": 1, \"LOW\": 3}}, {",
+    "observed": "HTTP 200: [{\"id\": 20, \"name\": \"xss2.tf\", \"created_at\": \"2026-12-16T13:30:14.786115\", \"risk_score\": 49, \"grade\": \"D\", \"resource_count\": 1, \"finding_count\": 5, \"severity_counts\": {\"CRITICAL\": 1, \"HIGH\": 0, \"MEDIUM\": 1, \"LOW\": 3}}, {",
     "status": "PASS",
     "severity": ""
   },
