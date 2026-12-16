@@ -26,7 +26,7 @@ from guardrail_auditor.config import Settings
 from guardrail_auditor.dashboard import routes as dashboard
 from guardrail_auditor.explain import TemplateExplainProvider
 from guardrail_auditor.logging_config import configure_logging
-from guardrail_auditor.repositories import Database
+from guardrail_auditor.repositories import Database, SchemaMismatchError
 from guardrail_auditor.services import ScanService
 from guardrail_auditor.services.ports import LLMParser
 from guardrail_auditor.services.router import ScanRouter
@@ -56,6 +56,15 @@ def build_llm_parser(settings: Settings) -> LLMParser | None:
         base_url=settings.llm_base_url,
         timeout_seconds=settings.llm_timeout_seconds,
     )
+
+
+__all__ = ["SchemaMismatchError", "build_llm_parser", "check_database", "create_app"]
+
+
+def check_database(settings: Settings) -> None:
+    """Open the database (creating or upgrading its schema) and fail on a schema mismatch."""
+    database = Database(settings.database_url)
+    database.dispose()
 
 
 def create_app(settings: Settings | None = None, llm_parser: LLMParser | None = None) -> FastAPI:

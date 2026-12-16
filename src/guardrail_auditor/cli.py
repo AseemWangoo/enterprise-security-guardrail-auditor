@@ -47,6 +47,16 @@ def serve(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, reload: bool = Fal
         f"API docs http://{host}:{port}/docs",
         flush=True,
     )
+    # Check and upgrade the database before uvicorn starts, so a schema mismatch ends with a
+    # clear message and a non-zero exit instead of a traceback from the server process.
+    from guardrail_auditor.config import Settings
+    from guardrail_auditor.main import SchemaMismatchError, check_database
+
+    try:
+        check_database(Settings.from_env())
+    except SchemaMismatchError as exc:
+        print(f"Cannot start: {exc}", file=sys.stderr)
+        return 3
     uvicorn.run(
         "guardrail_auditor.main:create_app",
         factory=True,

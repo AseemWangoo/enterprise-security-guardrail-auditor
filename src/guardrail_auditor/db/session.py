@@ -8,6 +8,7 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from guardrail_auditor.db.models import Base
+from guardrail_auditor.db.schema import ensure_schema
 
 
 def create_db_engine(url: str) -> Engine:
@@ -19,6 +20,7 @@ def create_db_engine(url: str) -> Engine:
             Path(url[len(prefix) :]).parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(url, connect_args=connect_args)
     Base.metadata.create_all(engine)
+    ensure_schema(engine)
     return engine
 
 

@@ -532,14 +532,42 @@ Tasks:
 - Note: the existing `data/guardrail.db` lacks the new columns (opening it fails with "no such column: scans.llm_resource_count", checked on a copy) and must be deleted; it was not deleted.
 - Commit: local on branch `llm`, not pushed.
 
+## Follow-up: upgrade existing databases at startup
+
+### Entry 22 | Phase LLM | Elapsed 9:34
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+the new columns findings.source and scans.llm_resource_count were added to the ORM
+models. SQLAlchemy create_all() does not alter existing tables, so an existing
+data/guardrail.db fails at query time with "no such column". There are no migrations yet.
+
+Goal: an existing database must either upgrade automatically or fail at startup with a clear
+message. It must never fail later with a raw SQL error, and no data may be deleted silently.
+
+help me fix
+~~~
+
+- Purpose: On branch `llm`, make an existing database upgrade automatically at startup, or fail at startup with a clear message, never later with a raw SQL error, and never delete data silently.
+- Baseline before changes: 241 passed, branch coverage 96.79%; breaking tests 87 PASS, 0 FAIL, 6 NOTE; ruff and mypy strict clean; samples insecure.tf 99/F, insecure_cfn.yaml 98/F, secure.tf 0/A, secure_cfn.yaml 0/A.
+- Result/Fixes:
+  - Added `db/schema.py`: `ensure_schema()` inspects the live tables, refuses with `SchemaMismatchError` before any change if a missing table or column has no known upgrade or `PRAGMA user_version` is newer than supported, otherwise backs up the SQLite file (online backup API, `<file>.bak-<timestamp>`, never overwriting), adds known missing columns (`findings.source TEXT NOT NULL DEFAULT 'deterministic'`, `scans.llm_resource_count INTEGER NOT NULL DEFAULT 0`) in one transaction and logs them, verifies the schema again, and sets `PRAGMA user_version = 1`. No tables are dropped or recreated and no rows are deleted.
+  - `db/session.py` calls `ensure_schema()` right after `create_all()`, so every database open (app startup, tests) is checked. `SchemaMismatchError` is re-exported from `repositories`. `main.check_database()` opens and checks the database; `guardrail-auditor serve` calls it before starting uvicorn and exits with code 3 and the message on a mismatch. The `scan` command does not use the database.
+  - Tests: new `tests/test_schema_upgrade.py` (12 tests): old schema from dffaed1 with rows upgraded and served by the API, upgrade twice harmless, fresh database, unknown missing column raises and leaves the file byte-identical, newer schema version refused, CLI `serve` exits 3 cleanly on mismatch and starts after upgrading, backup name collision, in-memory database, and a copy of the pre-upgrade real database.
+  - README: the provenance note now says an old database upgrades automatically, and a new "Database schema upgrades" section describes the behaviour.
+- Observation: a `guardrail-auditor serve --reload` process started at 17:05 IST on 16 Dec was still running. When the new code was saved, it reloaded and upgraded the real `data/guardrail.db` at 01:02:46 IST on 17 Dec, writing `data/guardrail.db.bak-20261217-010246` (the pre-upgrade file). No command in this task opened the real database directly; the copy tests used copies.
+- After: 253 passed, branch coverage 96.89%; breaking tests 87 PASS, 0 FAIL, 6 NOTE; ruff and mypy strict clean; sample scores unchanged with the LLM off.
+- Commit: local on branch `llm`, not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 21 (entry 1 is the exact required kickoff prompt)
-- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off) and the Entry 20 LLM guardrails (LLM off) and the Entry 21 provenance fields (LLM off)
-- Tests: 241 passed; branch coverage 96.8% (gate 80%)
+- Total prompts so far: 22 (entry 1 is the exact required kickoff prompt)
+- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off) and the Entry 20 LLM guardrails (LLM off) and the Entry 21 provenance fields (LLM off) and the Entry 22 schema upgrade (LLM off)
+- Tests: 253 passed; branch coverage 96.9% (gate 80%)
 - Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py; Entry 19 adds adapters/ (LLM client) wired only in main.py
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 9:23
+Elapsed Time: 9:34

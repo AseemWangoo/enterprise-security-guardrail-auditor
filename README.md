@@ -265,9 +265,33 @@ detail (`GET /api/v1/scans/{id}`). Provenance never changes the score or grade; 
 the same resources marked deterministic and marked llm.
 
 The dashboard puts an "LLM-extracted" badge on findings whose source is `llm`, and shows a summary
-line above the findings table with the LLM-extracted resource count. Because there are no
-migrations yet, an existing `data/guardrail.db` created before this change lacks the new columns
-and must be deleted; it is recreated on the next start.
+line above the findings table with the LLM-extracted resource count. An existing
+`data/guardrail.db` created before these columns were added no longer has to be deleted: it is
+upgraded automatically at startup (see "Database schema upgrades" below).
+
+#### Database schema upgrades
+
+`SQLAlchemy`'s `create_all()` creates missing tables but never alters existing ones. So after
+`create_all()`, startup runs an explicit schema check in `db/schema.py`:
+
+1. It inspects the live tables. If a missing column has a known additive upgrade, the SQLite file
+   is first backed up with SQLite's online backup API to `<file>.bak-<YYYYmmdd-HHMMSS>` next to
+   it (an existing backup is never overwritten). Then the missing columns are added with
+   `ALTER TABLE ... ADD COLUMN` and their defaults, in one transaction, and the added columns are
+   logged. The known upgrades are `findings.source TEXT NOT NULL DEFAULT 'deterministic'` and
+   `scans.llm_resource_count INTEGER NOT NULL DEFAULT 0`. Existing rows get the defaults.
+2. It compares every ORM table and column with the live schema again. If a table or column is
+   still missing, or the file's `PRAGMA user_version` is newer than this version supports, it
+   raises `SchemaMismatchError`. The check for unfixable problems happens before any change, so
+   the database is left untouched. The message names the database path and the missing items, and
+   says to back up and delete the file or point `GA_DATABASE_URL` at a new file.
+3. It records the schema version in `PRAGMA user_version` (currently 1), so future upgrades can
+   be ordered.
+
+Tables are never dropped or recreated, and rows are never deleted. `guardrail-auditor serve`
+runs this check before starting the server and exits with code 3 and the message (no traceback)
+on a mismatch. The `scan` command does not use the database. The check runs whenever the database
+is opened, including under `--reload`.
 
 Adding a rule is one decorated function: `@register(id=..., severity=..., resource_types=...)`
 returning a list of messages. Tests require each rule to have a failing and a passing fixture.
