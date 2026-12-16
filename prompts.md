@@ -560,14 +560,75 @@ help me fix
 - After: 253 passed, branch coverage 96.89%; breaking tests 87 PASS, 0 FAIL, 6 NOTE; ruff and mypy strict clean; sample scores unchanged with the LLM off.
 - Commit: local on branch `llm`, not pushed.
 
+## Follow-up: plan four small improvements
+
+### Entry 23 | Phase Maintenance | Elapsed 9:45
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+four small, low-risk improvements. Keep the current layering (routes -> services ->
+repository port -> db). Do not rename packages or switch the package manager.
+
+Before coding, inspect the current state and report it in the plan:
+- tests/ and conftest.py: how the test database is created (in-memory or a file), and whether
+  the tests already override dependencies.
+- .gitignore: whether .env is ignored.
+- pyproject.toml: the current pytest configuration.
+
+1. Settings from .env (pydantic-settings).
+2. In-memory SQLite for tests (only if the current tests do not already use it).
+3. Dependency overrides for tests (only if the tests currently patch app.state by hand).
+4. Python version pin.
+~~~
+
+- Purpose: Inspect the project on branch `llm` and write a plan for the four improvements. Plan only; no code changed (only this log entry added).
+- Findings:
+  - Test database: `tests/conftest.py:20-22` uses a `tmp_path` file (`sqlite:///{tmp_path}/test.db`), not in-memory, and no StaticPool. Other tests also use tmp_path files (`test_llm_routing.py:298`, `test_llm_guardrails.py:231`, `test_provenance.py:57`, `test_observations.py:22,88`, `test_explain_injection.py:22`). The breaking suite uses temp-directory files (`tests/breaking/run_breaking.py:52,63`). Only `test_schema_upgrade.py:216-217` opens `sqlite:///:memory:`.
+  - Dependencies: no test uses `app.dependency_overrides`; tests inject through `create_app(settings, llm_parser=...)` (`conftest.py:44,50,57`). `app.state` is patched by hand in `test_observations.py:118-129` (`app.state.scan_services` replaced to inject a failing explainer) and the rate limiter limit is changed on `app.state.rate_limiter` in `test_api.py:142`, `test_sync_routes.py:30,36`, `test_web_shared.py:45,61,70,76,79`. The service dependency is `web/deps.py:16-19`, which reads `request.app.state.scan_services`.
+  - `.gitignore:30-32` ignores `.env` and `.env.*`, with `!.env.example` kept. `.env.example` exists; no `.env` exists.
+  - `pyproject.toml:39-45` pytest config: `testpaths = ["tests"]`, `addopts = "-q"`, one filterwarnings entry. `requires-python = ">=3.11"` (line 10); dependencies (lines 13-21) do not include pydantic-settings; pydantic 2.14.4 is installed as a FastAPI dependency, but pydantic-settings is a separate package and is not installed. No uv.lock exists; the project installs with pip (`Makefile` install, CI `pip install -e ".[dev]"`, Dockerfile `pip install`).
+  - Settings: `config.py` is a frozen dataclass read with `os.getenv` in `from_env()` (lines 49-75). Variables: GA_DATABASE_URL, GA_API_KEY, GA_RATE_LIMIT_PER_MINUTE, GA_MAX_UPLOAD_BYTES, GA_MAX_FILES, GA_SEED_DEMO, GA_SAMPLES_DIR, GA_REQUIRED_TAGS, GA_LOG_LEVEL, GA_LLM_ENABLED, GA_LLM_PROVIDER, GA_LLM_MODEL, GA_LLM_BASE_URL, GA_LLM_API_KEY, GA_LLM_TIMEOUT_SECONDS, GA_LLM_MAX_INPUT_BYTES, GA_LLM_ROUTE_UNRESOLVED. Line 71: `llm_api_key = GA_LLM_API_KEY or OPENAI_API_KEY or None`. Empty GA_API_KEY becomes None (line 59); blank integers fall back to defaults (lines 19-23); booleans accept 1/true/yes/on (lines 12-16). No .env loading exists today.
+  - Python: no `.python-version`. Dockerfile line 1 `python:3.12-slim`; CI `.github/workflows/ci.yml:18` python-version "3.12"; `.venv` is Python 3.12.9; ruff target py311 and mypy python_version 3.11.
+- Plan:
+  1. Settings from .env: add pydantic-settings to dependencies. Keep `Settings` as the frozen dataclass and its public fields, and keep `from_env()` with the same parsing rules; use pydantic-settings only as the source that merges `.env` with the process environment (environment wins over `.env`). Precedence: real environment variables override `.env`, `.env` overrides defaults. Keep the GA_LLM_API_KEY -> OPENAI_API_KEY fallback, empty-value handling, boolean words and comma-separated tags exactly as today. Do not load `.env` in tests unexpectedly: tests that call `from_env()` must stay independent of a developer's `.env` (for example by pointing the env file at a path that does not exist in tests, or running from a temp cwd). Alternative: convert Settings to BaseSettings; rejected for now because it changes construction used by many tests.
+  2. In-memory SQLite: not used today, but recommend skipping a wholesale switch. In-memory SQLite is per connection unless StaticPool is used, and TestClient serves requests from a thread pool, so it would need engine changes in the db layer. The schema-upgrade tests, the fresh-database test in `test_provenance.py:183` and the breaking suite need real files (backups, byte hashes, reopening). tmp_path files are already isolated and fast. If wanted, only the shared `db_url` fixture could move to `sqlite://` with StaticPool, keeping file-based tests as they are.
+  3. Dependency overrides: tests do not use `dependency_overrides`, but one test patches `app.state.scan_services` by hand (`test_observations.py:118-129`), so the condition is met for that test. Plan: optionally rewrite that one test to use `app.dependency_overrides[get_scan_service]`. The rate-limiter tweaks change a limit on an object, not a dependency, so leave them. Low value; can be skipped.
+  4. Python pin: add `.python-version` with `3.12`, matching the Dockerfile and CI. Keep `requires-python = ">=3.11"` unless Aseem wants to drop 3.11 support.
+- Risks: env var names and the key fallback must not change; `.env` must stay gitignored (it is); there is no uv.lock to update, and adding one would be a packaging change, so install pydantic-settings with pip into `.venv` unless Aseem wants a lock file; Python versions must stay consistent across `.python-version`, Dockerfile and CI.
+- Result: plan only, no code changed. Not committed.
+
+## Follow-up: build the four small improvements
+
+### Entry 24 | Phase Maintenance | Elapsed 9:47
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+proceed for building
+~~~
+
+- Purpose: Build the plan from Entry 23 on branch `llm`: settings from `.env` with pydantic-settings, skip in-memory SQLite, use dependency overrides in one test, and pin Python 3.12.
+- Baseline before changes: 253 passed, branch coverage 96.89%; breaking tests 87 PASS, 0 FAIL, 6 NOTE; ruff and mypy strict clean; samples insecure.tf 99/F, insecure_cfn.yaml 98/F, secure.tf 0/A, secure_cfn.yaml 0/A.
+- Result/Fixes:
+  - Settings from `.env`: added `pydantic-settings>=2.0` to the pyproject dependencies and installed pydantic-settings 2.16.4 (with python-dotenv) into `.venv` using `uv pip install` as a pip replacement; no uv.lock added. `Settings` stays a frozen dataclass and `from_env()` keeps the same parsing. A small pydantic-settings `BaseSettings` subclass reads only the `.env` file in the working directory; each variable is looked up in the process environment first, then `.env`, then the default. All GA_* names, the GA_LLM_API_KEY -> OPENAI_API_KEY fallback, empty-value handling and boolean words are unchanged. `from_env()` accepts an optional `env_file` path for tests. An autouse fixture in `tests/conftest.py` points the `.env` path at a non-existent temp file, so tests never read a developer's `.env`.
+  - In-memory SQLite: skipped, because it is per connection unless StaticPool is used, TestClient serves requests from a thread pool, and the schema-upgrade, fresh-database and breaking tests need real files.
+  - `tests/test_observations.py`: the failing-explainer test now uses `app.dependency_overrides[get_scan_service]` with the real dependency from `web/deps.py`, and clears the overrides afterwards. Rate-limit tests unchanged.
+  - Added `.python-version` with `3.12`; `requires-python` stays `>=3.11`. Dockerfile and CI already use 3.12.
+  - New `tests/test_dotenv_settings.py` (7 tests): values from `.env`, environment overriding `.env`, empty environment values overriding `.env`, key fallback via `.env`, no `.env` file, default `.env` in the working directory, and tests not reading the project `.env`.
+  - README and `.env.example` updated to describe `.env` loading and the Python version.
+- Smoke test: ran `serve` on port 8765 from a temp directory with a temp `.env` (GA_API_KEY, GA_SEED_DEMO=false, GA_DATABASE_URL pointing at a copy of the database). Without the key the API returned 401, with the key from `.env` it returned the stored scans, and the dashboard returned 200. The temp `.env` was removed; no `.env` is left in the project. The running `serve --reload` process (PID 19818) was not touched.
+- After: 260 passed, branch coverage 96.93%; breaking tests 87 PASS, 0 FAIL, 6 NOTE; ruff and mypy strict clean; sample scores unchanged with the LLM off; `git check-ignore .env` confirms `.env` is ignored.
+- Commit: local on branch `llm`, with entries 23 and 24; not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 22 (entry 1 is the exact required kickoff prompt)
-- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off) and the Entry 20 LLM guardrails (LLM off) and the Entry 21 provenance fields (LLM off) and the Entry 22 schema upgrade (LLM off)
-- Tests: 253 passed; branch coverage 96.9% (gate 80%)
+- Total prompts so far: 24 (entry 1 is the exact required kickoff prompt)
+- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off) and the Entry 20 LLM guardrails (LLM off) and the Entry 21 provenance fields (LLM off) and the Entry 22 schema upgrade (LLM off) and the Entry 24 .env settings (LLM off)
+- Tests: 260 passed; branch coverage 96.9% (gate 80%)
 - Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py; Entry 19 adds adapters/ (LLM client) wired only in main.py
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 9:34
+Elapsed Time: 9:47

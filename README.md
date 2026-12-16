@@ -60,7 +60,8 @@ the CloudFormation equivalents. The live catalogue is at `GET /api/v1/rules`.
 
 ## Quick start
 
-Requirements: Python 3.11+.
+Requirements: Python 3.11+. Python 3.12 is the version used for development, CI and
+Docker (pinned in `.python-version`).
 
 ~~~bash
 python3 -m venv .venv
@@ -175,7 +176,7 @@ src/guardrail_auditor/
   scoring.py         Risk Score and grade
   explain.py         Explain provider protocol, offline template provider, redaction
   # Shared
-  config.py          Settings from GA_* environment variables
+  config.py          Settings from GA_* environment variables and an optional .env
   logging_config.py  JSON log formatter
 samples/             insecure.tf, secure.tf, insecure_cfn.yaml, secure_cfn.yaml
 tests/               parsers, rules, scoring, API, dashboard, CLI, config/auth/logging
@@ -298,6 +299,12 @@ returning a list of messages. Tests require each rule to have a failing and a pa
 
 ## Configuration
 
+Settings come from `GA_*` environment variables. An optional `.env` file in the working
+directory (see `.env.example`; it is gitignored) is also read, using pydantic-settings. Real
+environment variables take precedence over `.env`, and `.env` takes precedence over the defaults.
+Each variable is resolved on its own, so the LLM key lookup still tries `GA_LLM_API_KEY` first
+and then `OPENAI_API_KEY`, checking the environment before `.env` for each name.
+
 | Variable | Default | Notes |
 |---|---|---|
 | `GA_API_KEY` | unset | When unset the API is open (dev mode) and a warning is logged |
@@ -313,7 +320,7 @@ returning a list of messages. Tests require each rule to have a failing and a pa
 | `GA_LLM_PROVIDER` | `openai-compatible` | The only provider today; works with OpenAI and OpenAI-compatible servers (Ollama, LM Studio, vLLM) |
 | `GA_LLM_MODEL` | `gpt-4o-mini` | |
 | `GA_LLM_BASE_URL` | `https://api.openai.com/v1` | For a local server, for example `http://localhost:11434/v1` |
-| `GA_LLM_API_KEY` | unset | Read from the environment only (falls back to `OPENAI_API_KEY`); never logged |
+| `GA_LLM_API_KEY` | unset | Read from the environment or `.env` (falls back to `OPENAI_API_KEY`); never logged |
 | `GA_LLM_TIMEOUT_SECONDS` | 20 | Per LLM call |
 | `GA_LLM_MAX_INPUT_BYTES` | 100000 | Larger files are not sent to the LLM |
 | `GA_LLM_ROUTE_UNRESOLVED` | false | Also send Terraform with unresolved references or modules to the LLM |

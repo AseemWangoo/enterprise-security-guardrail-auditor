@@ -13,6 +13,7 @@ from guardrail_auditor.explain import FindingLike
 from guardrail_auditor.parsers.models import Resource
 from guardrail_auditor.repositories import Database
 from guardrail_auditor.services import ScanService, UploadedFile, analyse_paths
+from guardrail_auditor.web.deps import get_scan_service
 from tests.conftest import SAMPLES
 
 TF = 'resource "aws_s3_bucket" "b" {\n  acl = "public-read"\n}\n'
@@ -126,7 +127,8 @@ def test_api_failing_provider_is_200_fallback(db_url: str) -> None:
             service._explainer = BrokenProvider()
             yield service
 
-    app.state.scan_services = broken_services
+    # Override the real dependency (web/deps.py) instead of patching app.state by hand.
+    app.dependency_overrides[get_scan_service] = broken_services
     with TestClient(app) as client:
         headers = {"X-API-Key": "test-key"}
         created = client.post(
@@ -139,6 +141,8 @@ def test_api_failing_provider_is_200_fallback(db_url: str) -> None:
         assert "How to fix:" in response.json()["explanation"]
         missing = f"/api/v1/scans/{created['id']}/findings/999999/explain"
         assert client.get(missing, headers=headers).status_code == 404
+    app.dependency_overrides.clear()
+    assert app.dependency_overrides == {}
 
 
 def test_working_provider_unchanged(client: TestClient, auth_headers: dict[str, str]) -> None:

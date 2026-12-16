@@ -13,6 +13,17 @@ from guardrail_auditor.config import Settings
 from guardrail_auditor.db.session import create_db_engine, make_session_factory
 from guardrail_auditor.main import create_app
 
+
+@pytest.fixture(autouse=True)
+def _ignore_developer_dotenv(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Tests never read a developer's .env from the project directory."""
+    from guardrail_auditor import config
+
+    monkeypatch.setattr(config, "ENV_FILE", tmp_path_factory.getbasetemp() / "no-such.env")
+
+
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = ROOT / "samples"
 
