@@ -2,7 +2,7 @@
 
 entry points (api, dashboard, cli) -> services -> repositories port <- repositories -> db
 domain (parsers, rules, scoring, explain) depends on nothing above it.
-main.py is the composition root and is the only module allowed to wire repositories in.
+main.py is the composition root and is the only module allowed to wire repositories and\nadapters (the LLM client) in.
 """
 
 from __future__ import annotations
@@ -41,6 +41,8 @@ LAYERS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         + OUTER
         + (
             "guardrail_auditor.repositories",
+            # services depend on the LLMParser port, never on an adapter
+            "guardrail_auditor.adapters",
             # services depend on the ExplainProvider protocol, never on a concrete provider
             "guardrail_auditor.explain.TemplateExplainProvider",
         ),
@@ -49,7 +51,12 @@ LAYERS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "db": (("db",), HTTP + OUTER + ("guardrail_auditor.repositories",)),
     "entry points": (
         ("api", "dashboard", "cli.py"),
-        DB + ("guardrail_auditor.repositories",),
+        DB + ("guardrail_auditor.repositories", "guardrail_auditor.adapters"),
+    ),
+    # outbound adapters (LLM clients) implement service ports; only main.py wires them in
+    "adapters": (
+        ("adapters",),
+        HTTP + DB + OUTER + ("guardrail_auditor.repositories", "pydantic"),
     ),
     "dashboard": (("dashboard",), ("guardrail_auditor.api",)),
     "shared web": (

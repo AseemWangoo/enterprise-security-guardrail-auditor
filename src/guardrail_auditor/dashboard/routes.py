@@ -55,6 +55,7 @@ def _context(
         "grade_colors": GRADE_COLORS,
         "rule_count": len(all_rules()),
         "auth_enabled": bool(request.app.state.settings.api_key),
+        "llm_enabled": bool(getattr(request.app.state, "llm_enabled", False)),
         "error": error,
     }
 

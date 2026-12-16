@@ -427,14 +427,57 @@ we need to fix them
 - After: pytest 180 passed (172 + 8 new), branch coverage 96.3%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE with identical observations apart from timings and timestamps; samples unchanged. CLI output for `scan samples/` (JSON and text) and `scan samples/insecure.tf` is byte-identical to before, still showing paths such as `samples/insecure.tf`.
 - Commit: local on branch `refactor`, not pushed.
 
+## Follow-up: merge refactor and start llm
+
+### Entry 17 | Phase Refactor | Elapsed 4:34
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+merge the refactor branch, delete it and create a new branch "llm" from main
+~~~
+
+- Purpose: Merge `refactor` into `main`, delete `refactor`, and create branch `llm` from `main`.
+- Result: Fast-forwarded `main` from `8287851` to `dffaed1`. Deleted local branch `refactor`. Created `llm` from `main` at `dffaed1` and switched to it. Nothing pushed.
+
+## Follow-up: plan an LLM audit path
+
+### Entry 18 | Phase LLM | Elapsed 4:35
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+i would like to introduce a non deterministic or LLM way for checking the audits as well! till now we relied on the deterministic path which i would like to keep
+
+there should be a router model which decides whether the incoming input shuld be parsed by dterministic manner or needs an LLM way
+
+what should be the plan for this
+~~~
+
+- Purpose: Plan, on branch `llm`, a second audit path that uses an LLM, keep the deterministic path, and add a router that chooses between them. Plan only; no code changed.
+
+### Entry 19 | Phase LLM | Elapsed 4:46
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+lets go for it
+~~~
+
+- Purpose: Build the approved plan on branch `llm`: keep the deterministic path, add a rule-based router that sends only files the deterministic parser cannot handle to an optional LLM parser, and fall back safely.
+- Baseline before changes: 180 passed, branch coverage 96.33%; breaking tests 87 PASS, 0 FAIL, 6 NOTE; ruff and mypy strict clean; samples insecure.tf 99/F, insecure_cfn.yaml 98/F, secure.tf 0/A, secure_cfn.yaml 0/A.
+- Result/Fixes: Added `services/router.py` (ScanRouter: deterministic first; LLM only for unsupported file types, parse errors, and optionally unresolved Terraform references), the `LLMParser` port in `services/ports.py`, `parsers/llm_output.py` (strict JSON validation into Resource objects), and `adapters/llm_openai.py` (OpenAI-compatible client using only the standard library, injected from main.py). Content is redacted before sending, with a timeout and a size limit. Any LLM failure keeps the deterministic result or today's parse error. File summaries now carry `route` and `route_reason` in the API and on the dashboard. New GA_LLM_* settings are off by default, and the key comes only from the environment. Extended the architecture tests with an adapters layer. Updated README and .env.example. Added tests/test_llm_routing.py (30 tests with a fake LLM and a fake HTTP transport; no real model calls), plus 1 new architecture case for the adapters layer.
+- After: 211 passed, branch coverage 96.62%; breaking tests 87 PASS, 0 FAIL, 6 NOTE, with the same observations apart from timings; ruff and mypy strict clean; sample scores unchanged with the LLM off.
+- Commit: local on branch `llm`, not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 16 (entry 1 is the exact required kickoff prompt)
-- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes
-- Tests: 180 passed; branch coverage 96.3% (gate 80%)
-- Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py
+- Total prompts so far: 19 (entry 1 is the exact required kickoff prompt)
+- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection the Entry 13 shared web layer and the Entry 14 synchronous upload routes; unchanged after the Entry 16 fixes and the Entry 19 LLM path (LLM off)
+- Tests: 211 passed; branch coverage 96.6% (gate 80%)
+- Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py; Entry 19 adds adapters/ (LLM client) wired only in main.py
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 4:27
+Elapsed Time: 4:46

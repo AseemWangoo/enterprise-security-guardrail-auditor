@@ -1,9 +1,10 @@
-"""The persistence port the services depend on. Repositories implement it."""
+"""Ports the services depend on: persistence (repositories) and the optional LLM parser."""
 
 from __future__ import annotations
 
 from typing import Protocol
 
+from guardrail_auditor.parsers import Resource
 from guardrail_auditor.services.models import FindingView, NewScan, ScanDetailView, ScanSummaryView
 
 # Ids are positive signed 64-bit integers (the SQLite INTEGER range). Entry points validate
@@ -25,3 +26,15 @@ class ScanRepository(Protocol):
     def count(self) -> int: ...
 
     def ping(self) -> None: ...
+
+
+class LLMParser(Protocol):
+    """Turns a file the deterministic parser cannot handle into resources.
+
+    Implementations live in guardrail_auditor.adapters and are injected from main.py. They
+    receive redacted content and must raise on any failure or invalid output.
+    """
+
+    name: str
+
+    def parse(self, filename: str, content: str) -> list[Resource]: ...

@@ -28,6 +28,7 @@ from guardrail_auditor.services.models import (
     UploadedFile,
 )
 from guardrail_auditor.services.ports import ScanRepository
+from guardrail_auditor.services.router import ScanRouter
 
 logger = logging.getLogger("guardrail_auditor.services")
 
@@ -43,32 +44,32 @@ def fallback_explanation(finding: FindingView) -> str:
     return redact(text)
 
 
-def analyse_uploads(files: Sequence[UploadedFile], required_tags: tuple[str, ...]) -> Analysis:
-    """Parse, evaluate and score uploads. Raises ScanInputError when no file parses."""
+def analyse_uploads(
+    files: Sequence[UploadedFile],
+    required_tags: tuple[str, ...],
+    router: ScanRouter | None = None,
+) -> Analysis:
+    """Route, parse, evaluate and score uploads. Raises ScanInputError when no file parses.
+
+    Without an LLM-enabled router every file takes the deterministic path, exactly as before.
+    """
+    router = router or ScanRouter()
     resources: list[Resource] = []
     summaries: list[dict[str, Any]] = []
     errors: list[str] = []
     for upload in files:
-        try:
-            fmt, parsed = parse_file(upload.filename, upload.content)
-        except ParseError as exc:
-            errors.append(str(exc))
-            summaries.append(
-                {
-                    "filename": upload.filename,
-                    "format": None,
-                    "resource_count": 0,
-                    "error": str(exc),
-                }
-            )
-            continue
-        resources.extend(parsed)
+        routed = router.route(upload.filename, upload.content)
+        if routed.error is not None:
+            errors.append(routed.error)
+        resources.extend(routed.resources)
         summaries.append(
             {
                 "filename": upload.filename,
-                "format": fmt,
-                "resource_count": len(parsed),
-                "error": None,
+                "format": routed.format,
+                "resource_count": len(routed.resources),
+                "error": routed.error,
+                "route": routed.route,
+                "route_reason": routed.reason,
             }
         )
     if files and len(errors) == len(files):
@@ -107,13 +108,15 @@ class ScanService:
         repository: ScanRepository,
         required_tags: tuple[str, ...],
         explainer: ExplainProvider,
+        router: ScanRouter | None = None,
     ) -> None:
+        self._router = router or ScanRouter()
         self._repository = repository
         self._required_tags = required_tags
         self._explainer = explainer
 
     def run_scan(self, name: str | None, files: Sequence[UploadedFile]) -> ScanDetailView:
-        analysis = analyse_uploads(files, self._required_tags)
+        analysis = analyse_uploads(files, self._required_tags, self._router)
         scan_name = (name or ", ".join(f.filename for f in files))[:200]
         stored = self._repository.add(NewScan(name=scan_name, analysis=analysis))
         logger.info(

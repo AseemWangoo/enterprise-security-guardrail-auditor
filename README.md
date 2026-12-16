@@ -162,12 +162,15 @@ src/guardrail_auditor/
   auth.py            API-key check (constant-time compare) and sliding-window rate limiter
   # Services: use cases, no HTTP and no SQLAlchemy
   services/          scans.py (ScanService, analyse_uploads/analyse_paths), ports.py
-                     (ScanRepository protocol), models.py (plain dataclass views)
+                     (ScanRepository and LLMParser protocols), router.py (deterministic vs
+                     LLM routing), models.py (plain dataclass views)
+  # Adapters: outbound clients that implement service ports, wired in main.py
+  adapters/          llm_openai.py (OpenAI-compatible chat-completions client, stdlib only)
   # Repositories: the only layer that talks to the database
   repositories/      scans.py (SqlScanRepository, Database)
   db/                models.py (ORM), session.py (engine and session factory)
   # Domain: pure, no HTTP and no database
-  parsers/           terraform.py, cloudformation.py, models.py
+  parsers/           terraform.py, cloudformation.py, models.py, llm_output.py (validates LLM JSON)
   rules/             registry.py, helpers.py, policies.py, s3.py, network.py, data.py, iam.py, general.py
   scoring.py         Risk Score and grade
   explain.py         Explain provider protocol, offline template provider, redaction
@@ -182,6 +185,27 @@ Dependencies point inward: entry points -> services -> repository port, implemen
 repositories -> db. The domain imports none of them. `tests/test_architecture.py` fails the build if
 the domain imports FastAPI, Starlette, SQLAlchemy or the db package, or if services import HTTP
 or database code.
+
+### Optional LLM path and the router
+
+The deterministic parsers, rules and scoring stay the source of truth. A rule-based router in
+`services/router.py` tries the deterministic parser first for every uploaded file and only sends
+a file to the LLM parser when the LLM is enabled and the deterministic path cannot cope:
+
+| Route | Reason | When |
+|-------|--------|------|
+| deterministic | `parsed` | The deterministic parser handled the file (always the case with the LLM off) |
+| llm | `unsupported_file_type` | The extension is not .tf/.tf.json/.yaml/.yml/.json/.template |
+| llm | `parse_error` | The file failed to parse, or is not Terraform/CloudFormation |
+| llm | `unresolved_references` | Only with `GA_LLM_ROUTE_UNRESOLVED=true`: Terraform with module calls or var/local/data/module references |
+| deterministic | `<reason>; llm_failed` | The LLM failed, timed out, was over the size limit or returned invalid JSON; the deterministic result (or today's parse error) is kept |
+
+The LLM must return strict JSON (`{"resources": [{"type", "name", "format", "properties"}]}`),
+which is validated into the same `Resource` objects, so the same rules and scoring apply. Content
+is redacted before it is sent. A scan never fails because the LLM failed. Each file summary in
+`GET /api/v1/scans/{id}` carries `route` and `route_reason`, and the dashboard lists them under
+Findings. With `GA_LLM_ENABLED` unset, unsupported files are still rejected exactly as before
+(422 from the API, an error from the CLI). The CLI always uses the deterministic path.
 
 Adding a rule is one decorated function: `@register(id=..., severity=..., resource_types=...)`
 returning a list of messages. Tests require each rule to have a failing and a passing fixture.
@@ -199,6 +223,14 @@ returning a list of messages. Tests require each rule to have a failing and a pa
 | `GA_SAMPLES_DIR` | `samples` | |
 | `GA_REQUIRED_TAGS` | `Owner,Environment` | Used by GA-TAG-001 |
 | `GA_LOG_LEVEL` | `INFO` | |
+| `GA_LLM_ENABLED` | false | Turns on the LLM parsing path (needs an API key; otherwise it stays off and a warning is logged) |
+| `GA_LLM_PROVIDER` | `openai-compatible` | The only provider today; works with OpenAI and OpenAI-compatible servers (Ollama, LM Studio, vLLM) |
+| `GA_LLM_MODEL` | `gpt-4o-mini` | |
+| `GA_LLM_BASE_URL` | `https://api.openai.com/v1` | For a local server, for example `http://localhost:11434/v1` |
+| `GA_LLM_API_KEY` | unset | Read from the environment only (falls back to `OPENAI_API_KEY`); never logged |
+| `GA_LLM_TIMEOUT_SECONDS` | 20 | Per LLM call |
+| `GA_LLM_MAX_INPUT_BYTES` | 100000 | Larger files are not sent to the LLM |
+| `GA_LLM_ROUTE_UNRESOLVED` | false | Also send Terraform with unresolved references or modules to the LLM |
 
 See `.env.example`. No secrets are stored in the repository.
 
@@ -233,4 +265,5 @@ self-check that the secure samples pass and the insecure sample fails.
 - OIDC/SSO instead of a shared API key, and authentication on the dashboard (today it is a
   read-only local UI).
 - Optional LLM explanations (Ollama or an API model) behind the existing provider interface, with
-  redaction and evaluation.
+  redaction and evaluation. (LLM parsing for files the deterministic parser cannot handle is
+  already available behind `GA_LLM_ENABLED`; an evaluation set for its accuracy is a next step.)

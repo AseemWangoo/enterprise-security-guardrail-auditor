@@ -31,6 +31,9 @@ class FileSummary(BaseModel):
     format: str | None
     resource_count: int
     error: str | None = None
+    # Which parser handled the file and why (older stored scans default to deterministic).
+    route: str = "deterministic"
+    route_reason: str | None = None
 
 
 class ScanSummary(BaseModel):

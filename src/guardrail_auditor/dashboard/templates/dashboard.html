@@ -57,7 +57,7 @@
   <section class="card">
     <h2>Scan new files</h2>
     <form class="upload" action="/dashboard/upload" method="post" enctype="multipart/form-data">
-      <input type="file" name="files" multiple accept=".tf,.yaml,.yml,.json,.template" required>
+      <input type="file" name="files" multiple{% if not llm_enabled %} accept=".tf,.yaml,.yml,.json,.template"{% endif %} required>
       {% if auth_enabled %}<input type="password" name="api_key" placeholder="API key" required>{% endif %}
       <button type="submit">Scan</button>
       <span class="muted">.tf, .yaml, .yml, .json, .template</span>
@@ -95,6 +95,7 @@
   <section class="card">
     <h2>Findings ({{ scan.finding_count }})</h2>
     {% if scan.errors %}<p class="error">Parse errors: {{ scan.errors | join('; ') }}</p>{% endif %}
+    {% if scan.files %}<p class="files">Files: {% for f in scan.files %}{{ f.filename }} ({{ f.format or 'unparsed' }}, {{ f.resource_count }} resources, route: {{ f.route or 'deterministic' }}{% if f.route_reason %} / {{ f.route_reason }}{% endif %}){% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
     {% if scan.findings %}
     <table>
       <thead><tr><th>Severity</th><th>Rule</th><th>Resource</th><th>Location</th><th>Issue</th><th>Remediation</th></tr></thead>
