@@ -22,6 +22,7 @@ OUTER = (
     "guardrail_auditor.cli",
     "guardrail_auditor.main",
     "guardrail_auditor.auth",
+    "guardrail_auditor.web",
 )
 
 LAYERS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -49,6 +50,11 @@ LAYERS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "entry points": (
         ("api", "dashboard", "cli.py"),
         DB + ("guardrail_auditor.repositories",),
+    ),
+    "dashboard": (("dashboard",), ("guardrail_auditor.api",)),
+    "shared web": (
+        ("web", "auth.py"),
+        ("guardrail_auditor.api", "guardrail_auditor.dashboard") + DB,
     ),
 }
 

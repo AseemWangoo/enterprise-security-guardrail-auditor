@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from guardrail_auditor import __version__
-from guardrail_auditor.api.deps import ScanServiceDep
+from guardrail_auditor.web.deps import ScanServiceDep
 
 router = APIRouter(tags=["health"])
 

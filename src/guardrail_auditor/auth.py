@@ -55,10 +55,19 @@ class RateLimiter:
             return True
 
 
-def rate_limit(request: Request) -> None:
+def rate_limit_exceeded(request: Request) -> RateLimiter | None:
+    """Count this request against the app-wide limiter; return the limiter if it is over.
+
+    Every limited route (API and dashboard) calls this, so they share one budget per client.
+    """
     limiter: RateLimiter = request.app.state.rate_limiter
     client = request.client.host if request.client else "unknown"
-    if not limiter.allow(client):
+    return None if limiter.allow(client) else limiter
+
+
+def rate_limit(request: Request) -> None:
+    limiter = rate_limit_exceeded(request)
+    if limiter is not None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Rate limit exceeded, try again later",

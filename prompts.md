@@ -354,14 +354,37 @@ The explainer is hard-wired into the service. ScanService.explain_finding does T
 - After: pytest 159 passed (157 + 2 new), branch coverage 96.05%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE with identical observations apart from timings and timestamps; samples unchanged.
 - Commit: local on branch `refactor`, not pushed.
 
+### Entry 13 | Phase Refactor | Elapsed 4:09
+- Tool: Grok Bot (Assignment)
+- Prompt:
+
+~~~text
+1. The dashboard bypasses the layers. dashboard/routes.py imports from guardrail_auditor.api.deps and api.forms, so the UI depends on the API package, which is backwards. It also does its own API-key check and its own upload parsing.
+   - Its upload route has no rate limit, so the limit on /api/v1/scans can be bypassed through /dashboard/upload.
+   - Move the shared pieces (key check, upload reading, rate limiting) into a neutral module that both the API and the dashboard import.
+~~~
+
+- Purpose: Stop the dashboard depending on the API package, share key check, upload reading and rate limiting through a neutral web module, and rate-limit `/dashboard/upload` with the same budget as `/api/v1/scans`. Only item 1 of the message is handled here.
+- Baseline before changes: pytest 159 passed, branch coverage 96.05%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE; samples insecure.tf 99/F, insecure_cfn.yaml 98/F, secure.tf 0/A, secure_cfn.yaml 0/A.
+- Result:
+  - Neutral module: new package `guardrail_auditor/web`. `api/deps.py` moved to `web/deps.py` (ScanService dependency, scan id parameter) and `api/forms.py` became `web/uploads.py` (multipart `read_form`, `TooManyFilesError`, new `collect_uploads` that reads the `files` parts with the size limit and UTF-8 handling). `auth.py` (key check and rate limiter), already outside both packages, is the shared home for the key check and rate limiting; new `rate_limit_exceeded(request)` counts a request against the app-wide limiter and returns the limiter when over, and the API's `rate_limit` dependency now uses it.
+  - Dashboard: imports only `auth`, `web.deps` and `web.uploads`, no longer anything from `guardrail_auditor.api`. Upload reading now goes through the shared `collect_uploads` (dashboard keeps its behaviour: skips unnamed parts, replaces invalid UTF-8). The key check uses the shared `key_is_valid`.
+  - API: imports `web.deps` and `web.uploads`; multipart reading uses the shared `collect_uploads` with the API's behaviour (unnamed parts kept, invalid UTF-8 rejected with 422).
+  - Rate limit: `/dashboard/upload` checks `rate_limit_exceeded` first, before reading the form. It uses the same `app.state.rate_limiter` instance and the same client-address key as `/api/v1/scans`, so both routes share one budget per client. Over the limit the dashboard returns the dashboard page with status 429, the message "Rate limit exceeded, try again later" and a `Retry-After` header.
+  - Guard: `tests/test_architecture.py` adds a `dashboard` layer that may not import `guardrail_auditor.api`, and a `shared web` layer (`web`, `auth.py`) that may not import api, dashboard or the database. `web` and `auth` are also forbidden to the domain and services.
+  - New `tests/test_web_shared.py` (8 tests): dashboard rate limit and HTML 429, shared budget in both directions, limited uploads not stored, shared file-count/size/UTF-8 behaviour, shared key check.
+  - Existing tests: none changed.
+- After: pytest 169 passed (159 + 8 new + 2 new architecture cases), branch coverage 96.3%; ruff and mypy strict clean; breaking tests 87 PASS / 0 FAIL / 6 NOTE with identical observations apart from timings and timestamps; samples unchanged.
+- Commit: local on branch `refactor`, not pushed.
+
 ## Running summary (AI updates on every turn)
 
-- Total prompts so far: 12 (entry 1 is the exact required kickoff prompt)
-- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor and the Entry 12 explainer injection
-- Tests: 159 passed; branch coverage 96.1% (gate 80%)
+- Total prompts so far: 13 (entry 1 is the exact required kickoff prompt)
+- Breaking tests: Entry 5 baseline 75 PASS, 10 FAIL, 8 NOTE; after Entry 6 fixes 83 PASS, 4 FAIL (the 4 lows left by request), 6 NOTE (93 checks); after Entry 7 fixes 87 PASS, 0 FAIL, 6 NOTE; unchanged after the Entry 11 refactor, the Entry 12 explainer injection and the Entry 13 shared web layer
+- Tests: 169 passed; branch coverage 96.3% (gate 80%)
 - Architecture (Entry 11, branch refactor): entry points -> services -> repository port <- repositories -> db; pure domain (parsers, rules, scoring, explain), guarded by tests/test_architecture.py
 - Lint / types: ruff clean; mypy strict clean
 - Confirmation: no manual code edits were made; one AI tool (Grok Bot) used throughout.
 - Confirmation: no cloud resources or cloud accounts were created.
 
-Elapsed Time: 4:04
+Elapsed Time: 4:12

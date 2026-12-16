@@ -7,10 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
-from starlette.datastructures import UploadFile
 
-from guardrail_auditor.api.deps import IdParam, ScanServiceDep
-from guardrail_auditor.api.forms import TooManyFilesError, read_form
 from guardrail_auditor.api.schemas import (
     ExplanationOut,
     ScanDetail,
@@ -22,6 +19,8 @@ from guardrail_auditor.api.schemas import (
 from guardrail_auditor.auth import rate_limit, require_api_key
 from guardrail_auditor.config import Settings
 from guardrail_auditor.services import ScanInputError, UploadedFile
+from guardrail_auditor.web.deps import IdParam, ScanServiceDep
+from guardrail_auditor.web.uploads import TooManyFilesError, collect_uploads, read_form
 
 router = APIRouter(prefix="/api/v1", tags=["scans"], dependencies=[Depends(require_api_key)])
 
@@ -77,19 +76,16 @@ async def _read_upload(
         except TooManyFilesError as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
         name = form.get("name")
-        for value in form.getlist("files"):
-            if not isinstance(value, UploadFile):
-                continue
-            filename = value.filename or "upload"
-            data = await value.read(settings.max_upload_bytes + 1)
-            if len(data) > settings.max_upload_bytes:
-                raise _too_large(filename, settings.max_upload_bytes)
-            try:
-                files.append(UploadedFile(filename, data.decode("utf-8")))
-            except UnicodeDecodeError as exc:
-                raise HTTPException(
-                    status.HTTP_422_UNPROCESSABLE_CONTENT, f"{filename} is not UTF-8 text"
-                ) from exc
+        collected = await collect_uploads(
+            form, settings, skip_unnamed=False, replace_invalid_utf8=False
+        )
+        if collected.too_large is not None:
+            raise _too_large(collected.too_large, settings.max_upload_bytes)
+        if collected.not_utf8 is not None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, f"{collected.not_utf8} is not UTF-8 text"
+            )
+        files.extend(collected.files)
         return (name if isinstance(name, str) and name else None), files
     raise HTTPException(
         status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,

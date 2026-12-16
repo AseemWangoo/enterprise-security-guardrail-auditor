@@ -1,4 +1,4 @@
-"""FastAPI dependencies: hand each request a ScanService built by the composition root."""
+"""Web dependencies shared by the API and the dashboard: a ScanService per request."""
 
 from __future__ import annotations
 

@@ -8,11 +8,8 @@ from typing import Any
 from fastapi import APIRouter, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
-from starlette.datastructures import UploadFile
 
-from guardrail_auditor.api.deps import IdParam, ScanServiceDep
-from guardrail_auditor.api.forms import TooManyFilesError, read_form
-from guardrail_auditor.auth import key_is_valid
+from guardrail_auditor.auth import key_is_valid, rate_limit_exceeded
 from guardrail_auditor.config import Settings
 from guardrail_auditor.rules import Severity, all_rules
 from guardrail_auditor.services import (
@@ -20,6 +17,12 @@ from guardrail_auditor.services import (
     ScanInputError,
     ScanService,
     UploadedFile,
+)
+from guardrail_auditor.web.deps import IdParam, ScanServiceDep
+from guardrail_auditor.web.uploads import (
+    TooManyFilesError,
+    collect_uploads,
+    read_form,
 )
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -78,6 +81,16 @@ def dashboard_scan(scan_id: IdParam, request: Request, service: ScanServiceDep) 
 @router.post("/dashboard/upload", response_model=None)
 async def dashboard_upload(request: Request, service: ScanServiceDep) -> Response:
     settings: Settings = request.app.state.settings
+    limited = rate_limit_exceeded(request)
+    if limited is not None:
+        ctx = _context(request, service, None, error="Rate limit exceeded, try again later")
+        return templates.TemplateResponse(
+            request,
+            "dashboard.html",
+            ctx,
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            headers={"Retry-After": str(int(limited.window))},
+        )
     try:
         form = await read_form(request, settings.max_files)
     except TooManyFilesError as exc:
@@ -89,13 +102,12 @@ async def dashboard_upload(request: Request, service: ScanServiceDep) -> Respons
     if not key_is_valid(settings.api_key, provided if isinstance(provided, str) else None):
         error = "Invalid or missing API key"
     else:
-        for value in form.getlist("files"):
-            if isinstance(value, UploadFile) and value.filename:
-                data = await value.read(settings.max_upload_bytes + 1)
-                if len(data) > settings.max_upload_bytes:
-                    error = f"{value.filename} is too large"
-                    break
-                uploads.append(UploadedFile(value.filename, data.decode("utf-8", "replace")))
+        collected = await collect_uploads(
+            form, settings, skip_unnamed=True, replace_invalid_utf8=True
+        )
+        uploads = collected.files
+        if collected.too_large is not None:
+            error = f"{collected.too_large} is too large"
         if not error and not uploads:
             error = "Choose at least one file to scan"
     if not error:
